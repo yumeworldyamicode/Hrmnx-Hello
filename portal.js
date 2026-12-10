@@ -152,4 +152,71 @@
   $('signOut').addEventListener('click',async()=>{await client.auth.signOut();location.reload();});
   client.auth.onAuthStateChange((_event,session)=>{if(!session)setSignedIn(false);});
   checkSession();
+
+  // Hello? Instagram Story builder
+  let instagramSlides = [], instagramArticle = null, instagramDraftId = null;
+  const instagramEsc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  function showInstagram() {
+    $('storyForm').classList.add('hidden');
+    $('profilePanel').classList.add('hidden');
+    $('instagramWorkspace').classList.remove('hidden');
+    $('editorHeading').textContent = 'Instagram Stories';
+    loadInstagramArticles();
+  }
+  async function loadInstagramArticles() {
+    const {data,error}=await client.from('hello_articles').select('id,title,subtitle,category,thumbnail_url,sections,slug,published_at').eq('status','published').order('published_at',{ascending:false});
+    if(error){$('instagramArticle').innerHTML='<option value="">Could not load articles</option>';message('instagramMessage','Could not load published articles: '+error.message);return;}
+    $('instagramArticle').innerHTML='<option value="">Choose an article…</option>'+(data||[]).map(a=>'<option value="'+instagramEsc(a.id)+'">'+instagramEsc(a.title)+'</option>').join('');
+    $('instagramArticle')._articles=data||[];
+    if(!(data||[]).length) message('instagramMessage','Publish an article first, then it will appear here.');
+  }
+  function splitInstagramText(text,max=185) {
+    const words=String(text||'').trim().split(/\\s+/); const chunks=[]; let current='';
+    for(const word of words){if((current+' '+word).trim().length>max && current){chunks.push(current);current=word;}else current=(current+' '+word).trim();}
+    if(current)chunks.push(current);return chunks;
+  }
+  function generateInstagramSlides() {
+    const id=$('instagramArticle').value;
+    const article=($('instagramArticle')._articles||[]).find(a=>a.id===id);
+    if(!article){message('instagramMessage','Choose a published article first.');return;}
+    instagramArticle=article;instagramDraftId=null;
+    const covers=[$('instagramCover1').value.trim(),$('instagramCover2').value.trim()].filter(Boolean);
+    instagramSlides=[{kind:'cover',heading:article.title,body:article.subtitle||'',image:covers[0]||article.thumbnail_url||'',eyebrow:'HELLO?  /  HRMNX NEWS'}];
+    (article.sections||[]).forEach(section=>{
+      const chunks=splitInstagramText(section.body);
+      chunks.forEach((body,index)=>instagramSlides.push({kind:'story',heading:index===0?(section.heading||''):'',body,image:covers[1]&&instagramSlides.length===1?covers[1]:'',eyebrow:'HELLO?  /  '+String(article.category||'NEWS').toUpperCase()}));
+    });
+    if(instagramSlides.length===1) instagramSlides.push({kind:'end',heading:'Read the full story',body:'Continue reading at hello.hrmnx.site',image:covers[1]||'',eyebrow:'HELLO?  /  HRMNX NEWS'});
+    renderInstagramSlides();
+    message('instagramMessage',instagramSlides.length+' Story slides generated. Edit the text below each preview, then save your draft.');
+  }
+  function renderInstagramSlides() {
+    $('instagramSlides').innerHTML=instagramSlides.map((slide,index)=>'<article class="instagram-slide-editor"><div class="instagram-preview" style="'+(slide.image?'--slide-image:url(&quot;'+instagramEsc(slide.image).replace(/&quot;/g,'')+'&quot;)':'')+'">'+(slide.image?'<img class="instagram-preview-image" src="'+instagramEsc(slide.image)+'" alt="">':'')+'<div class="instagram-preview-copy"><div class="instagram-eyebrow">'+instagramEsc(slide.eyebrow||'HELLO?')+'</div><h3>'+instagramEsc(slide.heading)+'</h3><p>'+instagramEsc(slide.body)+'</p><div class="instagram-preview-footer">HELLO? · HRMNX ENTERTAINMENT</div></div></div><div class="instagram-slide-fields"><strong>Slide '+(index+1)+'</strong><label>Heading<input data-slide="'+index+'" data-field="heading" value="'+instagramEsc(slide.heading)+'"></label><label>Text<textarea data-slide="'+index+'" data-field="body" rows="4">'+instagramEsc(slide.body)+'</textarea></label><label>Image URL<input data-slide="'+index+'" data-field="image" type="url" value="'+instagramEsc(slide.image||'')+'" placeholder="Optional image URL"></label></div></article>').join('');
+    $('instagramSlides').querySelectorAll('[data-slide]').forEach(field=>field.addEventListener('input',()=>{
+      const i=Number(field.dataset.slide);instagramSlides[i][field.dataset.field]=field.value;
+      const preview=$('instagramSlides').children[i].querySelector('.instagram-preview');
+      const slide=instagramSlides[i];
+      preview.querySelector('h3').textContent=slide.heading;
+      preview.querySelector('p').textContent=slide.body;
+      const image=preview.querySelector('.instagram-preview-image');
+      if(slide.image){if(image)image.src=slide.image;else{const img=document.createElement('img');img.className='instagram-preview-image';img.alt='';img.src=slide.image;preview.prepend(img);}}
+      else if(image)image.remove();
+    }));
+  }
+  async function saveInstagramDraft() {
+    if(!instagramArticle||!instagramSlides.length){message('instagramMessage','Generate slides before saving.');return;}
+    const covers=[$('instagramCover1').value.trim(),$('instagramCover2').value.trim()].filter(Boolean);
+    const payload={article_id:instagramArticle.id,author_id:user.id,slide_data:instagramSlides,cover_images:covers,status:'draft',updated_at:new Date().toISOString()};
+    const result=instagramDraftId
+      ? await client.from('hello_instagram_stories').update(payload).eq('id',instagramDraftId).select('id').single()
+      : await client.from('hello_instagram_stories').insert(payload).select('id').single();
+    if(result.error){message('instagramMessage','Could not save Story draft: '+result.error.message);return;}
+    instagramDraftId=result.data.id;
+    message('instagramMessage','Instagram Story draft saved.');
+  }
+  $('openInstagram').addEventListener('click',showInstagram);
+  $('generateInstagram').addEventListener('click',generateInstagramSlides);
+  $('saveInstagram').addEventListener('click',saveInstagramDraft);
+  $('instagramArticle').addEventListener('change',()=>{instagramSlides=[];instagramArticle=null;instagramDraftId=null;$('instagramSlides').innerHTML='';});
+
 })();
