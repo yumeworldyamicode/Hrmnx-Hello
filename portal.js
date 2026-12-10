@@ -89,6 +89,8 @@
   }
 
   async function loadArticle(id) {
+    $('instagramWorkspace').classList.add('hidden');
+    $('storyForm').classList.remove('hidden');
     const { data:item,error }=await client.from('hello_articles').select('*').eq('id',id).single();
     if(error){message('editorMessage','Could not open this story.');return;}
     currentArticleId=item.id;currentSlug=item.slug;
@@ -143,7 +145,7 @@
     await checkSession();
   });
   $('saveName').addEventListener('click',saveAuthorName);
-  $('newStory').addEventListener('click',()=>{resetForm();$('editorHeading').textContent='Create a story';});
+  $('newStory').addEventListener('click',()=>{$('instagramWorkspace').classList.add('hidden');$('storyForm').classList.remove('hidden');resetForm();$('editorHeading').textContent='Create a story';});
   $('addSection').addEventListener('click',()=>addSection('',''));
   $('storyForm').addEventListener('submit',event=>{event.preventDefault();saveStory('draft');});
   $('publishStory').addEventListener('click',()=>saveStory('published'));
