@@ -3,7 +3,7 @@
 <body class="portal-body"><div class="top-rule"></div>
 <div id="loginScreen" class="login-wrap"><a class="portal-brand" href="/">Hello?</a><h1>Newsroom sign in</h1><p>Sign in with your existing Nemawashi account. Only accounts authorised for Hello? can access the editor.</p><form id="loginForm" class="portal-panel"><div class="form-field"><label for="email">Email address</label><input id="email" type="email" autocomplete="username" required></div><div class="form-field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required></div><button class="button button-dark" type="submit">Sign in</button><div id="loginMessage" class="portal-status" role="status"></div></form><p><a href="/">← Back to Hello?</a></p></div>
 <div id="portalScreen" class="portal-shell hidden"><header class="portal-header"><a class="portal-brand" href="/">Hello? Newsroom</a><div><span id="signedInLabel"></span> &nbsp; <button id="signOut" class="button">Sign out</button></div></header>
-<div class="portal-layout"><aside class="portal-sidebar"><h2>Stories</h2><button id="newStory" class="button button-dark">＋ New story</button><div id="draftList" class="draft-list"><p>Loading stories…</p></div></aside>
+<div class="portal-layout"><aside class="portal-sidebar"><h2>Stories</h2><button id="newStory" class="button button-dark">＋ New story</button><div id="draftList" class="draft-list"><p>Loading stories…</p></div><div class="portal-sidebar-extra"><button id="openInstagram" class="button" type="button">Instagram Stories</button></div></aside>
 <main class="portal-main"><h1 id="editorHeading">Create a story</h1><p>Write, save and publish news for the Hello? homepage.</p>
 <div id="profilePanel" class="portal-panel hidden"><h2>Complete your author profile</h2><p>Please enter your full name as it should appear beneath published articles.</p><div class="form-field"><label for="fullName">Full name</label><input id="fullName" autocomplete="name" placeholder="First and last name"></div><button id="saveName" class="button button-dark">Save author name</button><div id="profileMessage" class="portal-status"></div></div>
 <form id="storyForm" class="portal-panel hidden">
@@ -16,5 +16,17 @@
 <div class="section-editor"><div class="section-editor-head"><strong>Article sections</strong><span>Build the story in sections</span></div><div id="sections"></div><button id="addSection" type="button" class="button">＋ Add section</button></div>
 <div class="portal-actions"><button type="submit" class="button" id="saveDraft">Save draft</button><button type="button" class="button button-dark" id="publishStory">Publish story</button><button type="button" class="button" id="previewStory">Preview</button><button type="button" class="button" id="deleteStory">Delete draft</button></div><div id="editorMessage" class="portal-status" role="status"></div>
 </form>
+<section id="instagramWorkspace" class="instagram-workspace hidden">
+  <div class="instagram-heading-row"><div><h2>Instagram Stories</h2><p>Turn a published Hello? article into an editable, branded Story sequence.</p></div><span class="instagram-account-state">Publishing not connected</span></div>
+  <div class="portal-panel">
+    <div class="form-field"><label for="instagramArticle">Published article</label><select id="instagramArticle"><option value="">Loading published articles…</option></select></div>
+    <div class="form-field"><label>Cover image 1 URL</label><input id="instagramCover1" type="url" placeholder="https://…"></div>
+    <div class="form-field"><label>Cover image 2 URL (optional)</label><input id="instagramCover2" type="url" placeholder="https://…"></div>
+    <div class="portal-actions"><button id="generateInstagram" type="button" class="button button-dark">Generate Story slides</button><button id="saveInstagram" type="button" class="button">Save Story draft</button></div>
+    <div id="instagramMessage" class="portal-status" role="status"></div>
+  </div>
+  <div id="instagramSlides" class="instagram-slides"></div>
+  <div class="instagram-publish-note"><strong>Instagram publishing</strong><p>Story generation and draft saving are available. To publish directly, Hello? still needs a shared Meta/Instagram professional-account connection and the required API permissions.</p><button id="instagramConnectInfo" type="button" class="button" disabled>Instagram connection required</button></div>
+</section>
 </main></div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.min.js"></script><script src="/portal.js"></script></body></html>
