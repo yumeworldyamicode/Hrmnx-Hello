@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#fff"><title>Newsroom Portal | Hello?</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Noto+Sans+JP:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/styles.css"></head>
+<body class="portal-body"><div class="top-rule"></div>
+<div id="loginScreen" class="login-wrap"><a class="portal-brand" href="/">Hello?</a><h1>Newsroom sign in</h1><p>Sign in with your existing Nemawashi account. Only accounts authorised for Hello? can access the editor.</p><form id="loginForm" class="portal-panel"><div class="form-field"><label for="email">Email address</label><input id="email" type="email" autocomplete="username" required></div><div class="form-field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required></div><button class="button button-dark" type="submit">Sign in</button><div id="loginMessage" class="portal-status" role="status"></div></form><p><a href="/">← Back to Hello?</a></p></div>
+<div id="portalScreen" class="portal-shell hidden"><header class="portal-header"><a class="portal-brand" href="/">Hello? Newsroom</a><div><span id="signedInLabel"></span> &nbsp; <button id="signOut" class="button">Sign out</button></div></header>
+<div class="portal-layout"><aside class="portal-sidebar"><h2>Stories</h2><button id="newStory" class="button button-dark">＋ New story</button><div id="draftList" class="draft-list"><p>Loading stories…</p></div></aside>
+<main class="portal-main"><h1 id="editorHeading">Create a story</h1><p>Write, save and publish news for the Hello? homepage.</p>
+<div id="profilePanel" class="portal-panel hidden"><h2>Complete your author profile</h2><p>Please enter your full name as it should appear beneath published articles.</p><div class="form-field"><label for="fullName">Full name</label><input id="fullName" autocomplete="name" placeholder="First and last name"></div><button id="saveName" class="button button-dark">Save author name</button><div id="profileMessage" class="portal-status"></div></div>
+<form id="storyForm" class="portal-panel hidden">
+<div class="form-grid">
+<div class="form-field full"><label for="storyTitle">Headline</label><input id="storyTitle" maxlength="180" required placeholder="Write the headline"></div>
+<div class="form-field full"><label for="storySubtitle">Subtitle / summary</label><textarea id="storySubtitle" rows="2" maxlength="300" placeholder="A short introduction to the story"></textarea></div>
+<div class="form-field"><label for="storyCategory">Category</label><select id="storyCategory"><option value="artists">Artists</option><option value="music">Music</option><option value="announcements">Announcements</option><option value="projects">Projects</option></select></div>
+<div class="form-field"><label for="thumbnailUrl">Cover image URL (optional)</label><input id="thumbnailUrl" type="url" placeholder="https://…"></div>
+</div>
+<div class="section-editor"><div class="section-editor-head"><strong>Article sections</strong><span>Build the story in sections</span></div><div id="sections"></div><button id="addSection" type="button" class="button">＋ Add section</button></div>
+<div class="portal-actions"><button type="submit" class="button" id="saveDraft">Save draft</button><button type="button" class="button button-dark" id="publishStory">Publish story</button><button type="button" class="button" id="previewStory">Preview</button><button type="button" class="button" id="deleteStory">Delete draft</button></div><div id="editorMessage" class="portal-status" role="status"></div>
+</form>
+</main></div></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.min.js"></script><script src="/app.js"></script></body></html>
