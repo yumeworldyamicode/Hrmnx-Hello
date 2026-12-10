@@ -169,9 +169,30 @@
     $('instagramArticle').innerHTML='<option value="">Choose an article…</option>'+(data||[]).map(a=>'<option value="'+instagramEsc(a.id)+'">'+instagramEsc(a.title)+'</option>').join('');
     $('instagramArticle')._articles=data||[];
     if(!(data||[]).length) message('instagramMessage','Publish an article first, then it will appear here.');
+    await loadInstagramDrafts();
+  }
+  async function loadInstagramDrafts() {
+    const {data,error}=await client.from('hello_instagram_stories').select('id,article_id,slide_data,cover_images,updated_at').order('updated_at',{ascending:false});
+    if(error){$('instagramDraftList').innerHTML='<p>Could not load saved Story drafts.</p>';return;}
+    $('instagramDraftList').innerHTML=(data||[]).map(draft=>{
+      const article=($('instagramArticle')._articles||[]).find(a=>a.id===draft.article_id);
+      return '<div class="draft-item"><button type="button" data-instagram-draft="'+instagramEsc(draft.id)+'">'+instagramEsc(article?.title||'Saved Story')+'</button><small>'+new Date(draft.updated_at).toLocaleDateString('en-GB')+'</small></div>';
+    }).join('') || '<p>No Instagram Story drafts yet.</p>';
+    $('instagramDraftList').querySelectorAll('[data-instagram-draft]').forEach(button=>button.addEventListener('click',()=>{
+      const draft=(data||[]).find(item=>item.id===button.dataset.instagramDraft);
+      if(!draft)return;
+      instagramDraftId=draft.id;
+      instagramArticle=($('instagramArticle')._articles||[]).find(a=>a.id===draft.article_id)||null;
+      $('instagramArticle').value=draft.article_id;
+      $('instagramCover1').value=draft.cover_images?.[0]||'';
+      $('instagramCover2').value=draft.cover_images?.[1]||'';
+      instagramSlides=Array.isArray(draft.slide_data)?draft.slide_data:[];
+      renderInstagramSlides();
+      message('instagramMessage','Loaded saved Story draft.');
+    }));
   }
   function splitInstagramText(text,max=185) {
-    const words=String(text||'').trim().split(/\\s+/); const chunks=[]; let current='';
+    const words=String(text||'').trim().split(/\s+/); const chunks=[]; let current='';
     for(const word of words){if((current+' '+word).trim().length>max && current){chunks.push(current);current=word;}else current=(current+' '+word).trim();}
     if(current)chunks.push(current);return chunks;
   }
@@ -213,6 +234,7 @@
     if(result.error){message('instagramMessage','Could not save Story draft: '+result.error.message);return;}
     instagramDraftId=result.data.id;
     message('instagramMessage','Instagram Story draft saved.');
+    await loadInstagramDrafts();
   }
   $('openInstagram').addEventListener('click',showInstagram);
   $('generateInstagram').addEventListener('click',generateInstagramSlides);
