@@ -193,13 +193,12 @@
       endpoints: ['webgpu', 'wasm'],
       audioCtx: podcastAudioCtx,
       workerModule: 'https://cdn.jsdelivr.net/npm/@met4citizen/headtts@1.4.0/modules/worker-tts.mjs',
-      transformersModule: 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js',
+      transformersModule: 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.0/dist/transformers.min.js',
       model: 'onnx-community/Kokoro-82M-v1.0-ONNX-timestamped',
       dtypeWebgpu: 'fp32',
       dtypeWasm: 'q4',
       languages: ['en-us'],
       dictionaryURL: 'https://cdn.jsdelivr.net/npm/@met4citizen/headtts@1.4.0/dictionaries/',
-      voiceURL: 'https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/voices',
       voices: [podcastVoice || 'af_heart'],
       defaultVoice: podcastVoice || 'af_heart',
       defaultLanguage: 'en-us',
@@ -241,13 +240,13 @@
     if (!podcastActive || generation !== podcastGeneration) return;
     const liveNode = document.querySelector('.podcast-live-text');
     if (liveNode) liveNode.textContent = 'Preparing narration…';
-    const messages = await engine.synthesize({
-      input: podcastText,
+    await engine.setup({
       voice: podcastVoice || 'af_heart',
       language: 'en-us',
       speed: 1,
       audioEncoding: 'wav'
     });
+    const messages = await engine.synthesize({ input: podcastText });
     if (!podcastActive || generation !== podcastGeneration) return;
     const audioMessages = messages.filter(message => message.type === 'audio' && message.data?.audio);
     if (!audioMessages.length) throw new Error('The local voice model did not return any audio.');
