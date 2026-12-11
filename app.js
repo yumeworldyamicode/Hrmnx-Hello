@@ -71,8 +71,8 @@
     const page=document.getElementById('articlePage');
     const heading=page.querySelector('h1')?.innerText.trim() || '';
     const subtitle=page.querySelector('.article-subtitle')?.innerText.trim() || '';
-    const body=Array.from(page.querySelectorAll('.article-section')).map(section=>section.innerText.trim()).filter(Boolean).join('\\n\\n');
-    return [heading,subtitle,body].filter(Boolean).join('\\n\\n');
+    const body=Array.from(page.querySelectorAll('.article-section')).map(section=>section.innerText.trim()).filter(Boolean).join('\n\n');
+    return [heading,subtitle,body].filter(Boolean).join('\n\n');
   }
   function availableGoogleVoices() {
     return window.speechSynthesis ? speechSynthesis.getVoices().filter(voice => /google/i.test(voice.name) || /google/i.test(voice.voiceURI || '')) : [];
