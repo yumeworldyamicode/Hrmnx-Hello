@@ -66,6 +66,7 @@
   // Lightweight browser-native narration; no model download or background inference.
   let podcastText = '', podcastSegments = [], podcastMode = 'sentence';
   let podcastLocale = 'en-US', podcastVoice = 'af_heart';
+  let podcastTranslationCache = new Map();
   let podcastNativeUtterance = null, podcastNativeMode = true;
   let podcastActive = false, podcastPaused = false, podcastClosing = false, podcastFinished = false;
   let podcastGeneration = 0, podcastSegmentIndex = 0;
