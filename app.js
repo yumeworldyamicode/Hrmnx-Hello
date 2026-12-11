@@ -69,7 +69,7 @@
   let podcastLocale = 'en-US', podcastVoice = 'af_heart';
   let podcastEngine = null, podcastAudioCtx = null, podcastSource = null;
   let podcastNativeUtterance = null, podcastNativeMode = false;
-  let podcastActive = false, podcastPaused = false, podcastClosing = false, podcastFrame = 0;
+  let podcastActive = false, podcastPaused = false, podcastClosing = false, podcastFinished = false, podcastFrame = 0;
   let podcastWordEvents = [], podcastWordIndex = 0, podcastCurrentStartedAt = 0;
   let podcastGeneration = 0;
 
@@ -252,17 +252,17 @@
     const audioMessages = messages.filter(message => message.type === 'audio' && message.data?.audio);
     if (!audioMessages.length) throw new Error('The local voice model did not return any audio.');
     await podcastAudioCtx.resume();
+    let textSearchCursor = 0;
     for (const message of audioMessages) {
       if (!podcastActive || generation !== podcastGeneration) return;
       const data = message.data;
       const words = data.words || [];
       const times = data.wtimes || [];
-      let cursor = 0;
       podcastWordEvents = words.map((rawWord, index) => {
         const word = String(rawWord || '').trim();
-        const found = word ? podcastText.toLocaleLowerCase().indexOf(word.toLocaleLowerCase(), cursor) : -1;
-        const textIndex = found >= 0 ? found : cursor;
-        if (found >= 0) cursor = found + word.length;
+        const found = word ? podcastText.toLocaleLowerCase().indexOf(word.toLocaleLowerCase(), textSearchCursor) : -1;
+        const textIndex = found >= 0 ? found : textSearchCursor;
+        if (found >= 0) textSearchCursor = found + word.length;
         return { word, index: textIndex, time: Number(times[index]) || 0 };
       });
       podcastWordIndex = 0;
@@ -282,6 +282,7 @@
       const node = document.querySelector('.podcast-live-text');
       if (node) node.textContent = 'Finished listening.';
       podcastPaused = true;
+      podcastFinished = true;
       updatePodcastPlayButton();
     }
   }
@@ -306,6 +307,7 @@
       const node = document.querySelector('.podcast-live-text');
       if (node) node.textContent = 'Finished listening.';
       podcastPaused = true;
+      podcastFinished = true;
       updatePodcastPlayButton();
     };
     utterance.onerror = event => {
@@ -351,10 +353,25 @@
 
   async function togglePodcastPlayback() {
     if (!podcastActive) return;
+    if (podcastPaused && podcastFinished) {
+      podcastPaused = false;
+      podcastFinished = false;
+      updatePodcastPlayButton();
+      const generation = ++podcastGeneration;
+      if (podcastNativeMode) playNativeArticle(generation);
+      else playKokoroArticle(generation).catch(error => {
+        const node = document.querySelector('.podcast-live-text');
+        if (node) node.textContent = error?.message || 'The local narrator could not be restarted.';
+      });
+      return;
+    }
     if (podcastPaused) {
       podcastPaused = false;
       if (podcastNativeMode) window.speechSynthesis?.resume();
-      else await podcastAudioCtx?.resume();
+      else {
+        await podcastAudioCtx?.resume();
+        podcastFrame = requestAnimationFrame(syncPodcastText);
+      }
     } else {
       podcastPaused = true;
       if (podcastNativeMode) window.speechSynthesis?.pause();
@@ -374,6 +391,7 @@
     if (podcastNativeMode) window.speechSynthesis?.cancel();
     podcastNativeUtterance = null;
     podcastPaused = false;
+    podcastFinished = false;
     const overlay = document.querySelector('.podcast-mode');
     if (overlay) {
       overlay.classList.remove('is-visible');
