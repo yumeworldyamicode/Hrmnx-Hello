@@ -119,6 +119,10 @@
     podcastUtterance = new SpeechSynthesisUtterance(podcastText);
     if (podcastVoice) podcastUtterance.voice=podcastVoice;
     podcastUtterance.rate=1; podcastUtterance.pitch=1;
+    const firstSegment=podcastSegments[0]?.text || podcastText;
+    const firstWord=podcastText.trim().split(/\\s+/)[0] || '';
+    const liveNode=document.querySelector('.podcast-live-text');
+    if(liveNode)liveNode.textContent=podcastMode==='word'?firstWord:firstSegment;
     podcastUtterance.onboundary=event=>{
       if (!podcastActive || !Number.isFinite(event.charIndex)) return;
       const index=event.charIndex; let display='';
