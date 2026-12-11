@@ -300,6 +300,9 @@
       podcastFinished = true;
       updatePodcastPlayButton();
     }
+    } catch (error) {
+      throw error;
+    }
   }
 
   function playNativeArticle(generation) {
