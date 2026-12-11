@@ -93,7 +93,12 @@
     if (window.Intl && Intl.Segmenter) {
       podcastSegments = Array.from(
         new Intl.Segmenter(podcastLocale, { granularity: 'sentence' }).segment(podcastText),
-        item => ({ text: item.segment.trim(), index: item.index, end: item.index + item.segment.length })
+        item => {
+          const text = item.segment.trim();
+          const leading = item.segment.indexOf(text);
+          const index = item.index + Math.max(0, leading);
+          return { text, index, end: index + text.length };
+        }
       ).filter(item => item.text);
     } else {
       const expression = /[^.!?。！？]+[.!?。！？]?/g;
@@ -212,6 +217,7 @@
     podcastActive = true;
     podcastPaused = false;
     podcastClosing = false;
+    podcastFinished = false;
     podcastNativeMode = true;
     const generation = ++podcastGeneration;
     requestAnimationFrame(() => overlay.classList.add('is-visible'));
