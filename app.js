@@ -68,7 +68,7 @@
   let podcastVoice = 'en-US-AvaMultilingualNeural', podcastLocale = 'en-US';
   let podcastPlayer = null, podcastSynthesizer = null, podcastActive = false;
   let podcastPaused = false, podcastClosing = false, podcastFrame = 0;
-  let podcastBoundaryEvents = [], podcastBoundaryIndex = 0;
+  let podcastBoundaryEvents = [], podcastBoundaryIndex = 0, podcastSsmlOffsetMap = [], podcastSsmlPrefixLength = 0;
   let azureSdkPromise = null;
 
   const podcastVoiceOptions = [
@@ -154,6 +154,22 @@
     }
   }
 
+  function buildPodcastSsml() {
+    const prefix='<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="'+podcastLocale+'"><voice name="'+podcastVoice+'"><lang xml:lang="'+podcastLocale+'">';
+    const suffix='</lang></voice></speak>';
+    const entities={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'};
+    let escaped='';
+    podcastSsmlOffsetMap=[];
+    for(let i=0;i<podcastText.length;i++) {
+      const replacement=entities[podcastText[i]] || podcastText[i];
+      escaped+=replacement;
+      for(let j=0;j<replacement.length;j++)podcastSsmlOffsetMap.push(i);
+    }
+    podcastSsmlOffsetMap.push(podcastText.length);
+    podcastSsmlPrefixLength=prefix.length;
+    return prefix+escaped+suffix;
+  }
+
   async function startPodcastMode() {
     podcastText=articlePlainText();
     if(!podcastText)return;
@@ -172,8 +188,6 @@
       const auth=await getAzureSpeechToken();
       if(!podcastActive)return;
       const speechConfig=sdk.SpeechConfig.fromAuthorizationToken(auth.token,auth.region);
-      speechConfig.speechSynthesisVoiceName=podcastVoice;
-      speechConfig.speechSynthesisLanguage=podcastLocale;
       speechConfig.setProperty(sdk.PropertyId.SpeechServiceResponse_RequestSentenceBoundary,'true');
       speechConfig.speechSynthesisOutputFormat=sdk.SpeechSynthesisOutputFormat.Audio24Khz48KBitRateMonoMp3;
       podcastPlayer=new sdk.SpeakerAudioDestination();
@@ -188,10 +202,11 @@
       podcastBoundaryEvents=[];podcastBoundaryIndex=0;
       podcastSynthesizer.wordBoundary=(_sender,event)=>{
         if(!podcastActive || !Number.isFinite(event.textOffset))return;
+        const ssmlIndex=Math.max(0,event.textOffset-podcastSsmlPrefixLength);
+        const textIndex=podcastSsmlOffsetMap[ssmlIndex] ?? 0;
         podcastBoundaryEvents.push({
           time:Math.max(0,event.audioOffset/10000000),
-          index:event.textOffset,
-          length:event.wordLength || (event.text || '').length,
+          index:textIndex,
           text:event.text || ''
         });
       };
@@ -203,11 +218,15 @@
           if(node)node.textContent='Narration stopped: '+(details.errorDetails || 'Please try again.');
         }
       };
-      podcastSynthesizer.speakTextAsync(podcastText,result=>{
+      const firstSegment=podcastSegments[0]?.text || podcastText;
+      const firstWord=podcastText.trim().split(/\\s+/)[0] || '';
+      const liveNode=document.querySelector('.podcast-live-text');
+      if(liveNode)liveNode.textContent=podcastMode==='word'?firstWord:firstSegment;
+      podcastSynthesizer.speakSsmlAsync(buildPodcastSsml(),result=>{
         if(!podcastActive)return;
-        if(result.reason!==sdk.ResultReason.SynthesizingAudioCompleted && !podcastPlayer?.onAudioEnd){
+        if(result.reason!==sdk.ResultReason.SynthesizingAudioCompleted && result.errorDetails){
           const node=document.querySelector('.podcast-live-text');
-          if(node)node.textContent='The narration could not be completed.';
+          if(node)node.textContent='The narration could not be completed: '+result.errorDetails;
         }
         try{result.close?.();}catch{}
       },error=>{
@@ -232,7 +251,7 @@
         const node=document.querySelector('.podcast-live-text');
         if(!node)continue;
         if(podcastMode==='word') {
-          const word=podcastText.slice(boundary.index,boundary.index+boundary.length).trim() || boundary.text;
+          const word=(boundary.text || '').trim() || podcastText.slice(boundary.index).match(/^\\S+/)?.[0] || '';
           if(word)node.textContent=word;
         } else {
           const sentence=podcastSegments.find(item=>boundary.index>=item.index && boundary.index<item.end) || podcastSegments.find(item=>item.index>=boundary.index);
