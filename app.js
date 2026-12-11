@@ -66,7 +66,7 @@
   // Lightweight browser-native narration; no model download or background inference.
   let podcastText = '', podcastSegments = [], podcastMode = 'sentence';
   let podcastLocale = 'en-US', podcastVoice = 'af_heart';
-  let podcastTranslationCache = new Map();
+  let podcastDetectedSourceLanguage = null;
   let podcastNativeUtterance = null, podcastNativeMode = true;
   let podcastActive = false, podcastPaused = false, podcastClosing = false, podcastFinished = false;
   let podcastGeneration = 0, podcastSegmentIndex = 0;
@@ -89,19 +89,84 @@
     return [heading, subtitle, body].filter(Boolean).join('\n\n');
   }
 
-  async function translatePodcastArticle(text, locale) {
-    const normalizedLocale = String(locale || 'en-US').toLowerCase();
-    const targetLanguage = normalizedLocale.startsWith('zh-') ? 'zh-CN' : normalizedLocale.split('-')[0];
-    const cacheKey = targetLanguage + ':' + text;
-    if (podcastTranslationCache.has(cacheKey)) return podcastTranslationCache.get(cacheKey);
-    const { data, error } = await client.functions.invoke('hello-translate', {
-      body: { text, targetLanguage }
+  function browserLanguageCode(value) {
+    const code = String(value || '').trim().toLowerCase();
+    if (code.startsWith('zh')) return 'zh';
+    const base = code.split('-')[0];
+    return ['en','nl','ja','ko'].includes(base) ? base : null;
+  }
+
+  function articleLanguageFallback() {
+    return browserLanguageCode(document.documentElement.lang) ||
+      browserLanguageCode(navigator.language) || 'en';
+  }
+
+  function preparePodcastSourceLanguage() {
+    const fallback = articleLanguageFallback();
+    podcastDetectedSourceLanguage = fallback;
+    if (!('LanguageDetector' in self)) return Promise.resolve(fallback);
+
+    let detectorCreation;
+    try {
+      // Start model preparation directly from the user's Listen action.
+      detectorCreation = self.LanguageDetector.create();
+    } catch {
+      return Promise.resolve(fallback);
+    }
+
+    return detectorCreation.then(async detector => {
+      try {
+        const results = await detector.detect(articlePlainText());
+        const best = Array.isArray(results)
+          ? results.slice().sort((a, b) => (b.confidence || 0) - (a.confidence || 0))[0]
+          : null;
+        podcastDetectedSourceLanguage = browserLanguageCode(best?.detectedLanguage) || fallback;
+        return podcastDetectedSourceLanguage;
+      } finally {
+        detector.destroy?.();
+      }
+    }).catch(() => fallback);
+  }
+
+  function beginBrowserTranslation(text, sourceLanguage, locale, onProgress) {
+    const targetLanguage = browserLanguageCode(locale);
+    if (!targetLanguage) return Promise.reject(new Error('That narration language is not supported by browser translation.'));
+    if (sourceLanguage === targetLanguage) return Promise.resolve(text);
+    if (!('Translator' in self)) {
+      return Promise.reject(new Error('Built-in translation is not available in this browser. Try the latest Chrome or Edge desktop browser.'));
+    }
+
+    let creation;
+    try {
+      // Translator.create() is called directly inside the Start listening click,
+      // allowing the browser to request any required on-device language model.
+      creation = self.Translator.create({
+        sourceLanguage,
+        targetLanguage,
+        monitor(monitor) {
+          monitor.addEventListener('downloadprogress', event => {
+            if (typeof onProgress === 'function') onProgress(Math.round((event.loaded || 0) * 100));
+          });
+        }
+      });
+    } catch (error) {
+      return Promise.reject(error);
+    }
+
+    return creation.then(async translator => {
+      try {
+        if (typeof translator.measureInputUsage === 'function' &&
+            Number.isFinite(translator.inputQuota)) {
+          const usage = await translator.measureInputUsage(text);
+          if (usage > translator.inputQuota) {
+            throw new Error('This article is too long for the browser translation model to process in one request.');
+          }
+        }
+        return await translator.translate(text);
+      } finally {
+        translator.destroy?.();
+      }
     });
-    if (error) throw new Error(error.message || 'The article could not be translated.');
-    if (!data?.translatedText) throw new Error(data?.error || 'The translation service returned no translated text.');
-    const translatedText = new DOMParser().parseFromString(data.translatedText, 'text/html').documentElement.textContent || data.translatedText;
-    podcastTranslationCache.set(cacheKey, translatedText);
-    return translatedText;
   }
 
   function buildPodcastSegments() {
@@ -157,9 +222,20 @@
   function showPodcastPreferences() {
     const modal = document.createElement('div');
     modal.className = 'podcast-preferences-backdrop';
-    modal.innerHTML = '<section class="podcast-preferences" role="dialog" aria-modal="true" aria-labelledby="podcast-pref-title"><button class="podcast-pref-close" type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button><p class="podcast-kicker">HELLO? · LISTEN</p><h2 id="podcast-pref-title">Set up your listening experience</h2><p class="podcast-pref-description">Choose how the article follows along and select a narrator.</p><div class="podcast-mode-options"><label><input type="radio" name="podcast-mode" value="word"><span><strong>Word</strong><small>Follow one word at a time.</small></span></label><label><input type="radio" name="podcast-mode" value="sentence" checked><span><strong>Sentence</strong><small>Follow the sentence being spoken.</small></span></label></div><label class="podcast-voice-label" for="podcast-language">Narration language</label><select id="podcast-language">' + podcastLanguages.map(language => '<option value="' + language.id + '" ' + (language.id === podcastLocale ? 'selected' : '') + '>' + language.label + '</option>').join('') + '</select><label class="podcast-voice-label podcast-voice-label-spaced" for="podcast-voice">Narrator</label><select id="podcast-voice"></select><p class="podcast-voice-note"></p><button class="podcast-start" type="button">Start listening</button></section>';
+    modal.innerHTML = '<section class="podcast-preferences" role="dialog" aria-modal="true" aria-labelledby="podcast-pref-title"><button class="podcast-pref-close" type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button><p class="podcast-kicker">HELLO? · LISTEN</p><h2 id="podcast-pref-title">Set up your listening experience</h2><p class="podcast-pref-description">Choose how the article follows along and select a narrator.</p><div class="podcast-mode-options"><label><input type="radio" name="podcast-mode" value="word"><span><strong>Word</strong><small>Follow one word at a time.</small></span></label><label><input type="radio" name="podcast-mode" value="sentence" checked><span><strong>Sentence</strong><small>Follow the sentence being spoken.</small></span></label></div><label class="podcast-voice-label" for="podcast-language">Narration language</label><select id="podcast-language">' + podcastLanguages.map(language => '<option value="' + language.id + '" ' + (language.id === podcastLocale ? 'selected' : '') + '>' + language.label + '</option>').join('') + '</select><label class="podcast-voice-label podcast-voice-label-spaced" for="podcast-voice">Narrator</label><select id="podcast-voice"></select><p class="podcast-voice-note"></p><p class="podcast-translation-note" aria-live="polite">Checking the article language with your browser…</p><button class="podcast-start" type="button" disabled>Start listening</button></section>';
     document.body.appendChild(modal);
     refreshPodcastVoiceSelect(modal);
+    const startButton = modal.querySelector('.podcast-start');
+    const translationNote = modal.querySelector('.podcast-translation-note');
+    const sourceLanguageReady = preparePodcastSourceLanguage();
+    sourceLanguageReady.then(sourceLanguage => {
+      if (!modal.isConnected) return;
+      startButton.disabled = false;
+      translationNote.textContent = 'Translation runs in your browser on this device. The first use may download a language model.';
+      if (!('Translator' in self) && sourceLanguage !== browserLanguageCode(modal.querySelector('#podcast-language').value)) {
+        translationNote.textContent = 'This browser does not support built-in article translation. Try Chrome or Edge on desktop.';
+      }
+    });
     const close = () => { modal.classList.add('is-leaving'); setTimeout(() => modal.remove(), 220); };
     modal.querySelector('.podcast-pref-close').addEventListener('click', close);
     modal.addEventListener('click', event => { if (event.target === modal) close(); });
@@ -173,8 +249,26 @@
       podcastMode = modal.querySelector('input[name="podcast-mode"]:checked')?.value || 'sentence';
       podcastLocale = modal.querySelector('#podcast-language').value;
       podcastVoice = modal.querySelector('#podcast-voice').value;
+      const sourceText = articlePlainText();
+      const sourceLanguage = podcastDetectedSourceLanguage || articleLanguageFallback();
+      const targetLanguage = browserLanguageCode(podcastLocale);
+      if (!('Translator' in self) && sourceLanguage !== targetLanguage) {
+        translationNote.textContent = 'Built-in translation is unavailable in this browser. The article cannot be translated here.';
+        return;
+      }
+      const translationPromise = beginBrowserTranslation(
+        sourceText,
+        sourceLanguage,
+        podcastLocale,
+        percent => {
+          const overlayText = document.querySelector('.podcast-live-text');
+          const message = 'Downloading translation model… ' + percent + '%';
+          if (overlayText) overlayText.textContent = message;
+          else if (translationNote) translationNote.textContent = message;
+        }
+      );
       close();
-      setTimeout(startPodcastMode, 180);
+      startPodcastMode(sourceText, translationPromise);
     });
   }
 
@@ -240,8 +334,7 @@
     speakNextSegment();
   }
 
-  async function startPodcastMode() {
-    const sourceText = articlePlainText();
+  async function startPodcastMode(sourceText, translationPromise) {
     if (!sourceText) return;
     const overlay = document.createElement('section');
     overlay.className = 'podcast-mode';
@@ -258,7 +351,7 @@
     overlay.querySelector('.podcast-exit').addEventListener('click', closePodcastMode);
     overlay.querySelector('.podcast-play-toggle').addEventListener('click', togglePodcastPlayback);
     try {
-      podcastText = await translatePodcastArticle(sourceText, podcastLocale);
+      podcastText = await translationPromise;
       if (!podcastActive || generation !== podcastGeneration) return;
       buildPodcastSegments();
       const playButton = overlay.querySelector('.podcast-play-toggle');
