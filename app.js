@@ -126,9 +126,9 @@
     }
   }
 
-  function currentNativeVoices() {
+  function currentNativeVoices(locale = podcastLocale) {
     if (!('speechSynthesis' in window)) return [];
-    const prefix = podcastLocale.toLowerCase().split('-')[0];
+    const prefix = locale.toLowerCase().split('-')[0];
     return window.speechSynthesis.getVoices().filter(voice =>
       voice.lang.toLowerCase().startsWith(prefix)
     );
@@ -139,7 +139,7 @@
     const select = modal.querySelector('#podcast-voice');
     const note = modal.querySelector('.podcast-voice-note');
     const isEnglish = language.toLowerCase().startsWith('en');
-    const options = isEnglish ? kokoroVoices : currentNativeVoices().map(voice => ({
+    const options = isEnglish ? kokoroVoices : currentNativeVoices(language).map(voice => ({
       id: voice.name, label: voice.name + (voice.localService ? ' · on this device' : '')
     }));
     select.innerHTML = options.length
@@ -296,6 +296,7 @@
     if (selected) utterance.voice = selected;
     podcastNativeMode = true;
     podcastNativeUtterance = utterance;
+    if (podcastSegments[0]) showPodcastPosition('', podcastSegments[0].index);
     utterance.onboundary = event => {
       if (!podcastActive || generation !== podcastGeneration || !Number.isFinite(event.charIndex)) return;
       const index = event.charIndex;
