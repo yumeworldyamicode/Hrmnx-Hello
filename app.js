@@ -89,6 +89,19 @@
     return [heading, subtitle, body].filter(Boolean).join('\n\n');
   }
 
+  async function translatePodcastArticle(text, locale) {
+    const targetLanguage = String(locale || 'en-US').split('-')[0].toLowerCase();
+    const cacheKey = targetLanguage + ':' + text;
+    if (podcastTranslationCache.has(cacheKey)) return podcastTranslationCache.get(cacheKey);
+    const { data, error } = await client.functions.invoke('hello-translate', {
+      body: { text, targetLanguage }
+    });
+    if (error) throw new Error(error.message || 'The article could not be translated.');
+    if (!data?.translatedText) throw new Error(data?.error || 'The translation service returned no translated text.');
+    podcastTranslationCache.set(cacheKey, data.translatedText);
+    return data.translatedText;
+  }
+
   function buildPodcastSegments() {
     podcastSegments = [];
     if (window.Intl && Intl.Segmenter) {
@@ -226,13 +239,12 @@
   }
 
   async function startPodcastMode() {
-    podcastText = articlePlainText();
-    if (!podcastText) return;
-    buildPodcastSegments();
+    const sourceText = articlePlainText();
+    if (!sourceText) return;
     const overlay = document.createElement('section');
     overlay.className = 'podcast-mode';
     overlay.setAttribute('aria-label', 'Podcast mode');
-    overlay.innerHTML = '<button class="podcast-exit" type="button" aria-label="Close podcast mode"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button><div class="podcast-live-text" aria-live="polite">Preparing narration…</div><button class="podcast-play-toggle" type="button" aria-label="Pause"><svg class="podcast-pause-icon" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg><svg class="podcast-play-icon" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8z"/></svg></button>';
+    overlay.innerHTML = '<button class="podcast-exit" type="button" aria-label="Close podcast mode"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button><div class="podcast-live-text" aria-live="polite">Translating article…</div><button class="podcast-play-toggle" type="button" aria-label="Pause" disabled><svg class="podcast-pause-icon" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg><svg class="podcast-play-icon" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8z"/></svg></button>';
     document.body.appendChild(overlay);
     podcastActive = true;
     podcastPaused = false;
@@ -244,11 +256,18 @@
     overlay.querySelector('.podcast-exit').addEventListener('click', closePodcastMode);
     overlay.querySelector('.podcast-play-toggle').addEventListener('click', togglePodcastPlayback);
     try {
+      podcastText = await translatePodcastArticle(sourceText, podcastLocale);
+      if (!podcastActive || generation !== podcastGeneration) return;
+      buildPodcastSegments();
+      const playButton = overlay.querySelector('.podcast-play-toggle');
+      if (playButton) playButton.disabled = false;
+      const liveText = overlay.querySelector('.podcast-live-text');
+      if (liveText) liveText.textContent = 'Starting narration…';
       playNativeArticle(generation);
     } catch (error) {
       if (!podcastActive || generation !== podcastGeneration) return;
       const node = document.querySelector('.podcast-live-text');
-      if (node) node.textContent = error?.message || 'Audio could not be started on this device.';
+      if (node) node.textContent = error?.message || 'The article could not be translated. Please try again.';
     }
   }
 
