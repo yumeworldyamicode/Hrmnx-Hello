@@ -105,7 +105,9 @@
       let match;
       while ((match = expression.exec(podcastText))) {
         const text = match[0].trim();
-        if (text) podcastSegments.push({ text, index: match.index, end: match.index + match[0].length });
+        const leading = match[0].indexOf(text);
+        const index = match.index + Math.max(0, leading);
+        if (text) podcastSegments.push({ text, index, end: index + text.length });
       }
     }
   }
@@ -160,6 +162,23 @@
     });
   }
 
+  function sentenceForIndex(index) {
+    return podcastSegments.find(segment => index >= segment.index && index < segment.end)
+      || podcastSegments.find(segment => segment.index >= index)
+      || podcastSegments[podcastSegments.length - 1];
+  }
+
+  function showPodcastPosition(word, index) {
+    const node = document.querySelector('.podcast-live-text');
+    if (!node) return;
+    if (podcastMode === 'word') {
+      if (word) node.textContent = word;
+      return;
+    }
+    const sentence = sentenceForIndex(index);
+    if (sentence) node.textContent = sentence.text;
+  }
+
   function playNativeArticle(generation, startAt = 0) {
     if (!('speechSynthesis' in window)) throw new Error('This browser does not provide speech narration.');
     window.speechSynthesis.cancel();
@@ -187,7 +206,7 @@
       utterance.onboundary = event => {
         if (!podcastActive || generation !== podcastGeneration || !Number.isFinite(event.charIndex)) return;
         const index = segment.index + event.charIndex;
-        const word = segment.text.slice(event.charIndex).match(/^[^\\s]+/)?.[0] || '';
+        const word = segment.text.slice(event.charIndex).match(/^\\S+/)?.[0] || '';
         showPodcastPosition(word, index);
       };
       utterance.onend = () => {
