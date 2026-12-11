@@ -235,19 +235,35 @@
     podcastFrame = requestAnimationFrame(syncPodcastText);
   }
 
+  function withPodcastTimeout(promise, label, milliseconds = 30000) {
+    let timeoutId;
+    return Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error(label + ' timed out.')), milliseconds);
+      })
+    ]).finally(() => clearTimeout(timeoutId));
+  }
+
   async function playKokoroArticle(generation) {
-    const engine = await loadKokoroEngine();
-    if (!podcastActive || generation !== podcastGeneration) return;
     const liveNode = document.querySelector('.podcast-live-text');
-    if (liveNode) liveNode.textContent = 'Preparing narration…';
-    await engine.setup({
-      voice: podcastVoice || 'af_heart',
-      language: 'en-us',
-      speed: 1,
-      audioEncoding: 'wav'
-    });
-    const messages = await engine.synthesize({ input: podcastText });
-    if (!podcastActive || generation !== podcastGeneration) return;
+    try {
+      if (liveNode) liveNode.textContent = 'Loading narrator…';
+      const engine = await withPodcastTimeout(loadKokoroEngine(), 'Loading the local narrator');
+      if (!podcastActive || generation !== podcastGeneration) return;
+      if (liveNode) liveNode.textContent = 'Preparing narration…';
+      await withPodcastTimeout(engine.setup({
+        voice: podcastVoice || 'af_heart',
+        language: 'en-us',
+        speed: 1,
+        audioEncoding: 'wav'
+      }), 'Preparing the local voice');
+      const messages = await withPodcastTimeout(
+        engine.synthesize({ input: podcastText }),
+        'Generating the narration',
+        45000
+      );
+      if (!podcastActive || generation !== podcastGeneration) return;
     const audioMessages = messages.filter(message => message.type === 'audio' && message.data?.audio);
     if (!audioMessages.length) throw new Error('The local voice model did not return any audio.');
     await podcastAudioCtx.resume();
@@ -339,8 +355,16 @@
       if (podcastNativeMode) playNativeArticle(generation);
       else await playKokoroArticle(generation);
     } catch (error) {
+      if (!podcastActive || generation !== podcastGeneration) return;
+      console.warn('Hello? podcast: local narration unavailable; switching to the device voice.', error);
       const node = document.querySelector('.podcast-live-text');
-      if (node && podcastActive) node.textContent = error?.message || 'The local narrator could not be started.';
+      if (node) node.textContent = 'Using your device voice…';
+      try {
+        podcastNativeMode = true;
+        playNativeArticle(generation);
+      } catch (fallbackError) {
+        if (node) node.textContent = fallbackError?.message || 'Audio could not be started on this device.';
+      }
     }
   }
 
