@@ -90,7 +90,8 @@
   }
 
   async function translatePodcastArticle(text, locale) {
-    const targetLanguage = String(locale || 'en-US').split('-')[0].toLowerCase();
+    const normalizedLocale = String(locale || 'en-US').toLowerCase();
+    const targetLanguage = normalizedLocale.startsWith('zh-') ? 'zh-CN' : normalizedLocale.split('-')[0];
     const cacheKey = targetLanguage + ':' + text;
     if (podcastTranslationCache.has(cacheKey)) return podcastTranslationCache.get(cacheKey);
     const { data, error } = await client.functions.invoke('hello-translate', {
@@ -98,8 +99,9 @@
     });
     if (error) throw new Error(error.message || 'The article could not be translated.');
     if (!data?.translatedText) throw new Error(data?.error || 'The translation service returned no translated text.');
-    podcastTranslationCache.set(cacheKey, data.translatedText);
-    return data.translatedText;
+    const translatedText = new DOMParser().parseFromString(data.translatedText, 'text/html').documentElement.textContent || data.translatedText;
+    podcastTranslationCache.set(cacheKey, translatedText);
+    return translatedText;
   }
 
   function buildPodcastSegments() {
