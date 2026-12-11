@@ -63,15 +63,12 @@
   }
 
 
-  // Free, on-device podcast narration. English uses Kokoro through HeadTTS;
-  // other selected languages use the voices already installed on the listener's device.
+  // Lightweight browser-native narration; no model download or background inference.
   let podcastText = '', podcastSegments = [], podcastMode = 'sentence';
   let podcastLocale = 'en-US', podcastVoice = 'af_heart';
-  let podcastEngine = null, podcastAudioCtx = null, podcastSource = null;
-  let podcastNativeUtterance = null, podcastNativeMode = false;
-  let podcastActive = false, podcastPaused = false, podcastClosing = false, podcastFinished = false, podcastFrame = 0;
-  let podcastWordEvents = [], podcastWordIndex = 0, podcastCurrentStartedAt = 0;
-  let podcastGeneration = 0;
+  let podcastNativeUtterance = null, podcastNativeMode = true;
+  let podcastActive = false, podcastPaused = false, podcastClosing = false, podcastFinished = false;
+  let podcastGeneration = 0, podcastSegmentIndex = 0;
 
   const podcastLanguages = [
     { id: 'en-US', label: 'English · United States' },
@@ -82,16 +79,6 @@
     { id: 'ko-KR', label: 'Korean' },
     { id: 'zh-CN', label: 'Chinese · Mandarin' }
   ];
-  const kokoroVoices = [
-    { id: 'af_heart', label: 'Heart · warm, expressive' },
-    { id: 'af_bella', label: 'Bella · clear, friendly' },
-    { id: 'af_nicole', label: 'Nicole · relaxed' },
-    { id: 'am_michael', label: 'Michael · measured' },
-    { id: 'am_fenrir', label: 'Fenrir · deep, steady' },
-    { id: 'bf_emma', label: 'Emma · British English' },
-    { id: 'bm_george', label: 'George · British English' }
-  ];
-
   function articlePlainText() {
     const page = document.getElementById('articlePage');
     const heading = page.querySelector('h1')?.innerText.trim() || '';
@@ -99,14 +86,6 @@
     const body = Array.from(page.querySelectorAll('.article-section'))
       .map(section => section.innerText.trim()).filter(Boolean).join('\n\n');
     return [heading, subtitle, body].filter(Boolean).join('\n\n');
-  }
-
-  function ensurePodcastAudioContext() {
-    if (!podcastAudioCtx) {
-      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (AudioContextClass) podcastAudioCtx = new AudioContextClass();
-    }
-    if (podcastAudioCtx?.state === 'suspended') podcastAudioCtx.resume().catch(() => {});
   }
 
   function buildPodcastSegments() {
@@ -138,24 +117,18 @@
     const language = modal.querySelector('#podcast-language').value;
     const select = modal.querySelector('#podcast-voice');
     const note = modal.querySelector('.podcast-voice-note');
-    const isEnglish = language.toLowerCase().startsWith('en');
-    const options = isEnglish ? kokoroVoices : currentNativeVoices(language).map(voice => ({
+    const options = currentNativeVoices(language).map(voice => ({
       id: voice.name, label: voice.name + (voice.localService ? ' · on this device' : '')
     }));
     select.innerHTML = options.length
       ? options.map(voice => '<option value="' + esc(voice.id) + '">' + esc(voice.label) + '</option>').join('')
       : '<option value="">Default device voice</option>';
-    if (isEnglish) {
-      select.value = kokoroVoices.some(voice => voice.id === podcastVoice) ? podcastVoice : 'af_heart';
-      note.textContent = 'Kokoro neural narration runs on this device. The model is downloaded and cached on first use.';
-    } else {
-      const preferred = options.find(voice => voice.id === podcastVoice) || options[0];
-      podcastVoice = preferred?.id || '';
-      if (preferred) select.value = preferred.id;
-      note.textContent = options.length
-        ? 'Uses a free voice installed on your device for this language.'
-        : 'No matching device voice was found. Your browser may use its default voice.';
-    }
+    const preferred = options.find(voice => voice.id === podcastVoice) || options[0];
+    podcastVoice = preferred?.id || '';
+    if (preferred) select.value = preferred.id;
+    note.textContent = options.length
+      ? 'Free voices provided by your browser or operating system. No narration model is downloaded.'
+      : 'No matching voice is listed yet. The browser default voice will be used.';
   }
 
   function showPodcastPreferences() {
@@ -170,171 +143,61 @@
     modal.querySelector('#podcast-language').addEventListener('change', () => refreshPodcastVoiceSelect(modal));
     if ('speechSynthesis' in window) {
       window.speechSynthesis.addEventListener?.('voiceschanged', () => {
-        if (modal.isConnected && !modal.querySelector('#podcast-language').value.toLowerCase().startsWith('en')) {
-          refreshPodcastVoiceSelect(modal);
-        }
+        if (modal.isConnected) refreshPodcastVoiceSelect(modal);
       }, { once: true });
     }
     modal.querySelector('.podcast-start').addEventListener('click', () => {
       podcastMode = modal.querySelector('input[name="podcast-mode"]:checked')?.value || 'sentence';
       podcastLocale = modal.querySelector('#podcast-language').value;
       podcastVoice = modal.querySelector('#podcast-voice').value;
-      ensurePodcastAudioContext();
       close();
       setTimeout(startPodcastMode, 180);
     });
   }
 
-  async function loadKokoroEngine() {
-    if (podcastEngine) return podcastEngine;
-    const moduleUrl = 'https://cdn.jsdelivr.net/npm/@met4citizen/headtts@1.4.0/+esm';
-    const { HeadTTS } = await import(moduleUrl);
-    podcastEngine = new HeadTTS({
-      endpoints: ['webgpu', 'wasm'],
-      audioCtx: podcastAudioCtx,
-      workerModule: 'https://cdn.jsdelivr.net/npm/@met4citizen/headtts@1.4.0/modules/worker-tts.mjs',
-      transformersModule: 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.0/+esm',
-      model: 'onnx-community/Kokoro-82M-v1.0-ONNX-timestamped',
-      dtypeWebgpu: 'fp32',
-      dtypeWasm: 'q4',
-      languages: ['en-us'],
-      dictionaryURL: 'https://cdn.jsdelivr.net/npm/@met4citizen/headtts@1.4.0/dictionaries/',
-      voices: [podcastVoice || 'af_heart'],
-      defaultVoice: podcastVoice || 'af_heart',
-      defaultLanguage: 'en-us',
-      defaultAudioEncoding: 'wav'
-    });
-    await podcastEngine.connect();
-    return podcastEngine;
-  }
-
-  function sentenceForIndex(index) {
-    return podcastSegments.find(segment => index >= segment.index && index < segment.end)
-      || podcastSegments.find(segment => segment.index >= index)
-      || podcastSegments[podcastSegments.length - 1];
-  }
-
-  function showPodcastPosition(word, index) {
-    const node = document.querySelector('.podcast-live-text');
-    if (!node) return;
-    if (podcastMode === 'word') {
-      node.textContent = word || '';
-    } else {
-      const sentence = sentenceForIndex(index);
-      if (sentence) node.textContent = sentence.text;
-    }
-  }
-
-  function syncPodcastText() {
-    if (!podcastActive || podcastPaused || podcastNativeMode || !podcastAudioCtx) return;
-    const elapsed = Math.max(0, podcastAudioCtx.currentTime - podcastCurrentStartedAt) * 1000;
-    while (podcastWordIndex < podcastWordEvents.length && podcastWordEvents[podcastWordIndex].time <= elapsed + 25) {
-      const event = podcastWordEvents[podcastWordIndex++];
-      showPodcastPosition(event.word, event.index);
-    }
-    podcastFrame = requestAnimationFrame(syncPodcastText);
-  }
-
-  function withPodcastTimeout(promise, label, milliseconds = 30000) {
-    let timeoutId;
-    return Promise.race([
-      promise,
-      new Promise((_, reject) => {
-        timeoutId = setTimeout(() => reject(new Error(label + ' timed out.')), milliseconds);
-      })
-    ]).finally(() => clearTimeout(timeoutId));
-  }
-
-  async function playKokoroArticle(generation) {
-    const liveNode = document.querySelector('.podcast-live-text');
-    try {
-      if (liveNode) liveNode.textContent = 'Loading narrator…';
-      const engine = await withPodcastTimeout(loadKokoroEngine(), 'Loading the local narrator');
-      if (!podcastActive || generation !== podcastGeneration) return;
-      if (liveNode) liveNode.textContent = 'Preparing narration…';
-      await withPodcastTimeout(engine.setup({
-        voice: podcastVoice || 'af_heart',
-        language: 'en-us',
-        speed: 1,
-        audioEncoding: 'wav'
-      }), 'Preparing the local voice');
-      const messages = await withPodcastTimeout(
-        engine.synthesize({ input: podcastText }),
-        'Generating the narration',
-        45000
-      );
-      if (!podcastActive || generation !== podcastGeneration) return;
-    const audioMessages = messages.filter(message => message.type === 'audio' && message.data?.audio);
-    if (!audioMessages.length) throw new Error('The local voice model did not return any audio.');
-    await podcastAudioCtx.resume();
-    let textSearchCursor = 0;
-    for (const message of audioMessages) {
-      if (!podcastActive || generation !== podcastGeneration) return;
-      const data = message.data;
-      const words = data.words || [];
-      const times = data.wtimes || [];
-      podcastWordEvents = words.map((rawWord, index) => {
-        const word = String(rawWord || '').trim();
-        const found = word ? podcastText.toLocaleLowerCase().indexOf(word.toLocaleLowerCase(), textSearchCursor) : -1;
-        const textIndex = found >= 0 ? found : textSearchCursor;
-        if (found >= 0) textSearchCursor = found + word.length;
-        return { word, index: textIndex, time: Number(times[index]) || 0 };
-      });
-      podcastWordIndex = 0;
-      const source = podcastAudioCtx.createBufferSource();
-      podcastSource = source;
-      source.buffer = data.audio;
-      source.connect(podcastAudioCtx.destination);
-      podcastCurrentStartedAt = podcastAudioCtx.currentTime;
-      source.start();
-      if (liveNode && podcastWordEvents[0]) showPodcastPosition(podcastWordEvents[0].word, podcastWordEvents[0].index);
-      podcastFrame = requestAnimationFrame(syncPodcastText);
-      await new Promise(resolve => { source.onended = resolve; });
-      if (podcastSource === source) podcastSource = null;
-      if (podcastFrame) cancelAnimationFrame(podcastFrame);
-    }
-    if (podcastActive && generation === podcastGeneration) {
-      const node = document.querySelector('.podcast-live-text');
-      if (node) node.textContent = 'Finished listening.';
-      podcastPaused = true;
-      podcastFinished = true;
-      updatePodcastPlayButton();
-    }
-    } catch (error) {
-      throw error;
-    }
-  }
-
-  function playNativeArticle(generation) {
-    if (!('speechSynthesis' in window)) throw new Error('This browser does not provide a speech voice for this language.');
+  function playNativeArticle(generation, startAt = 0) {
+    if (!('speechSynthesis' in window)) throw new Error('This browser does not provide speech narration.');
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(podcastText);
-    utterance.lang = podcastLocale;
-    const selected = currentNativeVoices().find(voice => voice.name === podcastVoice);
-    if (selected) utterance.voice = selected;
     podcastNativeMode = true;
-    podcastNativeUtterance = utterance;
-    if (podcastSegments[0]) showPodcastPosition('', podcastSegments[0].index);
-    utterance.onboundary = event => {
-      if (!podcastActive || generation !== podcastGeneration || !Number.isFinite(event.charIndex)) return;
-      const index = event.charIndex;
-      const word = podcastText.slice(index).match(/^[^\s]+/)?.[0] || '';
-      showPodcastPosition(word, index);
-    };
-    utterance.onend = () => {
+    podcastSegmentIndex = startAt;
+    const speakNextSegment = () => {
       if (!podcastActive || generation !== podcastGeneration) return;
-      const node = document.querySelector('.podcast-live-text');
-      if (node) node.textContent = 'Finished listening.';
-      podcastPaused = true;
-      podcastFinished = true;
-      updatePodcastPlayButton();
+      if (podcastSegmentIndex >= podcastSegments.length) {
+        const node = document.querySelector('.podcast-live-text');
+        if (node) node.textContent = 'Finished listening.';
+        podcastPaused = true;
+        podcastFinished = true;
+        updatePodcastPlayButton();
+        return;
+      }
+      const segment = podcastSegments[podcastSegmentIndex];
+      const utterance = new SpeechSynthesisUtterance(segment.text);
+      utterance.lang = podcastLocale;
+      const selected = currentNativeVoices().find(voice => voice.name === podcastVoice);
+      if (selected) utterance.voice = selected;
+      podcastNativeUtterance = utterance;
+      utterance.onstart = () => {
+        if (podcastActive && generation === podcastGeneration) showPodcastPosition('', segment.index);
+      };
+      utterance.onboundary = event => {
+        if (!podcastActive || generation !== podcastGeneration || !Number.isFinite(event.charIndex)) return;
+        const index = segment.index + event.charIndex;
+        const word = segment.text.slice(event.charIndex).match(/^[^\\s]+/)?.[0] || '';
+        showPodcastPosition(word, index);
+      };
+      utterance.onend = () => {
+        if (!podcastActive || generation !== podcastGeneration) return;
+        podcastSegmentIndex++;
+        speakNextSegment();
+      };
+      utterance.onerror = event => {
+        if (!podcastActive || generation !== podcastGeneration || event.error === 'canceled') return;
+        const node = document.querySelector('.podcast-live-text');
+        if (node) node.textContent = 'Audio could not be played. Please try again.';
+      };
+      window.speechSynthesis.speak(utterance);
     };
-    utterance.onerror = event => {
-      if (!podcastActive || generation !== podcastGeneration || event.error === 'canceled') return;
-      const node = document.querySelector('.podcast-live-text');
-      if (node) node.textContent = 'Audio could not be played. Please try again.';
-    };
-    window.speechSynthesis.speak(utterance);
+    speakNextSegment();
   }
 
   async function startPodcastMode() {
@@ -349,25 +212,17 @@
     podcastActive = true;
     podcastPaused = false;
     podcastClosing = false;
-    podcastNativeMode = !podcastLocale.toLowerCase().startsWith('en');
+    podcastNativeMode = true;
     const generation = ++podcastGeneration;
     requestAnimationFrame(() => overlay.classList.add('is-visible'));
     overlay.querySelector('.podcast-exit').addEventListener('click', closePodcastMode);
     overlay.querySelector('.podcast-play-toggle').addEventListener('click', togglePodcastPlayback);
     try {
-      if (podcastNativeMode) playNativeArticle(generation);
-      else await playKokoroArticle(generation);
+      playNativeArticle(generation);
     } catch (error) {
       if (!podcastActive || generation !== podcastGeneration) return;
-      console.warn('Hello? podcast: local narration unavailable; switching to the device voice.', error);
       const node = document.querySelector('.podcast-live-text');
-      if (node) node.textContent = 'Using your device voice…';
-      try {
-        podcastNativeMode = true;
-        playNativeArticle(generation);
-      } catch (fallbackError) {
-        if (node) node.textContent = fallbackError?.message || 'Audio could not be started on this device.';
-      }
+      if (node) node.textContent = error?.message || 'Audio could not be started on this device.';
     }
   }
 
@@ -378,31 +233,22 @@
     button.classList.toggle('is-paused', podcastPaused);
   }
 
-  async function togglePodcastPlayback() {
+  function togglePodcastPlayback() {
     if (!podcastActive) return;
     if (podcastPaused && podcastFinished) {
       podcastPaused = false;
       podcastFinished = false;
       updatePodcastPlayButton();
       const generation = ++podcastGeneration;
-      if (podcastNativeMode) playNativeArticle(generation);
-      else playKokoroArticle(generation).catch(error => {
-        const node = document.querySelector('.podcast-live-text');
-        if (node) node.textContent = error?.message || 'The local narrator could not be restarted.';
-      });
+      playNativeArticle(generation, 0);
       return;
     }
     if (podcastPaused) {
       podcastPaused = false;
-      if (podcastNativeMode) window.speechSynthesis?.resume();
-      else {
-        await podcastAudioCtx?.resume();
-        podcastFrame = requestAnimationFrame(syncPodcastText);
-      }
+      window.speechSynthesis?.resume();
     } else {
       podcastPaused = true;
-      if (podcastNativeMode) window.speechSynthesis?.pause();
-      else await podcastAudioCtx?.suspend();
+      window.speechSynthesis?.pause();
     }
     updatePodcastPlayButton();
   }
@@ -412,10 +258,7 @@
     podcastClosing = true;
     podcastActive = false;
     podcastGeneration++;
-    if (podcastFrame) cancelAnimationFrame(podcastFrame);
-    try { podcastSource?.stop(); } catch {}
-    podcastSource = null;
-    if (podcastNativeMode) window.speechSynthesis?.cancel();
+    window.speechSynthesis?.cancel();
     podcastNativeUtterance = null;
     podcastPaused = false;
     podcastFinished = false;
