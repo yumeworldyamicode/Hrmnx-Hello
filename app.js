@@ -193,7 +193,7 @@
       endpoints: ['webgpu', 'wasm'],
       audioCtx: podcastAudioCtx,
       workerModule: 'https://cdn.jsdelivr.net/npm/@met4citizen/headtts@1.4.0/modules/worker-tts.mjs',
-      transformersModule: 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.0/dist/transformers.min.js',
+      transformersModule: 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.0/+esm',
       model: 'onnx-community/Kokoro-82M-v1.0-ONNX-timestamped',
       dtypeWebgpu: 'fp32',
       dtypeWasm: 'q4',
