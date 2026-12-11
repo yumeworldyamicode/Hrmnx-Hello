@@ -59,8 +59,132 @@
     const page = document.getElementById('articlePage');
     page.hidden = false;
     document.title = story.title + ' | Hello?';
-    page.innerHTML = `<div class="article-topline"><a href="/">Hello?</a> / ${esc(categoryName(story.category))}</div><h1>${esc(story.title)}</h1><p class="article-subtitle">${esc(story.subtitle)}</p><div class="article-byline">By ${esc(story.author_name)} · ${esc(dateText(story.published_at))}</div>${story.thumbnail_url ? '<img class="article-hero" src="'+esc(story.thumbnail_url)+'" alt="">' : ''}${(story.sections || []).map(section => '<section class="article-section">'+(section.heading ? '<h2>'+esc(section.heading)+'</h2>' : '')+esc(section.body).replace(/\n/g,'<br>')+'</section>').join('')}`;
+    page.innerHTML = `<div class="article-topline"><a href="/">Hello?</a> / ${esc(categoryName(story.category))}<div class="article-actions"><button class="article-more-button" type="button" aria-label="Article options" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="19" cy="12" r="1.7" fill="currentColor"/></svg></button><div class="article-more-menu" hidden><button type="button" data-article-action="share" aria-label="Share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" data-article-action="listen" aria-label="Listen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l5 4V6l-5 4H4Zm12-2a6 6 0 0 1 0 8m2.5-10.5a9.5 9.5 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div></div></div><h1>${esc(story.title)}</h1><p class="article-subtitle">${esc(story.subtitle)}</p><div class="article-byline">By ${esc(story.author_name)} · ${esc(dateText(story.published_at))}</div>${story.thumbnail_url ? '<img class="article-hero" src="'+esc(story.thumbnail_url)+'" alt="">' : ''}${(story.sections || []).map(section => '<section class="article-section">'+(section.heading ? '<h2>'+esc(section.heading)+'</h2>' : '')+esc(section.body).replace(/\n/g,'<br>')+'</section>').join('')}`;
   }
+
+
+  // Article actions and immersive podcast reader.
+  let podcastUtterance = null, podcastText = '', podcastSegments = [];
+  let podcastMode = 'sentence', podcastVoice = null, podcastActive = false, podcastPaused = false, podcastClosing = false;
+
+  function articlePlainText() {
+    return Array.from(document.querySelectorAll('#articlePage .article-section')).map(section => section.innerText.trim()).filter(Boolean).join('\n\n');
+  }
+  function availableGoogleVoices() {
+    return window.speechSynthesis ? speechSynthesis.getVoices().filter(voice => /google/i.test(voice.name) || /google/i.test(voice.voiceURI || '')) : [];
+  }
+  function showPodcastPreferences() {
+    const voices = availableGoogleVoices();
+    const modal = document.createElement('div');
+    modal.className = 'podcast-preferences-backdrop';
+    modal.innerHTML = '<section class="podcast-preferences" role="dialog" aria-modal="true" aria-labelledby="podcast-pref-title"><button class="podcast-pref-close" type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button><p class="podcast-kicker">HELLO? · LISTEN</p><h2 id="podcast-pref-title">How would you like to read along?</h2><p class="podcast-pref-description">Choose what appears on screen while the article is narrated.</p><div class="podcast-mode-options"><label><input type="radio" name="podcast-mode" value="word"><span><strong>Word</strong><small>Follow one word at a time.</small></span></label><label><input type="radio" name="podcast-mode" value="sentence" checked><span><strong>Sentence</strong><small>Follow the sentence being spoken.</small></span></label></div><label class="podcast-voice-label" for="podcast-voice">Voice</label><select id="podcast-voice" '+(voices.length?'':'disabled')+'>'+voices.map((voice,index)=>'<option value="'+index+'">'+esc(voice.name)+' · '+esc(voice.lang)+'</option>').join('')+'</select><p class="podcast-voice-note">'+(voices.length?'Google voices available in this browser.':'Google voices are not currently available in this browser. The default device voice will be used.')+'</p><button class="podcast-start" type="button">Start listening</button></section>';
+    document.body.appendChild(modal);
+    const close = () => { modal.classList.add('is-leaving'); setTimeout(()=>modal.remove(),220); };
+    modal.querySelector('.podcast-pref-close').addEventListener('click',close);
+    modal.addEventListener('click',event=>{if(event.target===modal)close();});
+    modal.querySelector('.podcast-start').addEventListener('click',()=>{
+      podcastMode = modal.querySelector('input[name="podcast-mode"]:checked')?.value || 'sentence';
+      podcastVoice = voices[Number(modal.querySelector('#podcast-voice')?.value)] || null;
+      close(); setTimeout(startPodcastMode,180);
+    });
+  }
+  function startPodcastMode() {
+    if (!('speechSynthesis' in window)) { alert('Text-to-speech is not supported by this browser.'); return; }
+    podcastText = articlePlainText();
+    if (!podcastText) return;
+    podcastSegments = [];
+    if (window.Intl && Intl.Segmenter) {
+      podcastSegments = Array.from(new Intl.Segmenter(undefined,{granularity:'sentence'}).segment(podcastText),item=>({text:item.segment.trim(),index:item.index,end:item.index+item.segment.length})).filter(item=>item.text);
+    } else {
+      let offset=0;
+      podcastText.split(/(?<=[.!?])\s+/).forEach(part=>{const index=podcastText.indexOf(part,offset);if(part.trim())podcastSegments.push({text:part.trim(),index,end:index+part.length});offset=index+part.length;});
+    }
+    const overlay=document.createElement('section');
+    overlay.className='podcast-mode'; overlay.setAttribute('aria-label','Podcast mode');
+    overlay.innerHTML='<button class="podcast-exit" type="button" aria-label="Close podcast mode"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button><div class="podcast-live-text" aria-live="polite"></div><button class="podcast-play-toggle" type="button" aria-label="Pause"><svg class="podcast-pause-icon" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg><svg class="podcast-play-icon" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8z"/></svg></button>';
+    document.body.appendChild(overlay);
+    podcastActive=true; podcastPaused=false; podcastClosing=false;
+    requestAnimationFrame(()=>overlay.classList.add('is-visible'));
+    overlay.querySelector('.podcast-exit').addEventListener('click',closePodcastMode);
+    overlay.querySelector('.podcast-play-toggle').addEventListener('click',togglePodcastPlayback);
+    speakPodcastArticle();
+  }
+  function speakPodcastArticle() {
+    if (!podcastActive || !podcastText) return;
+    speechSynthesis.cancel();
+    podcastUtterance = new SpeechSynthesisUtterance(podcastText);
+    if (podcastVoice) podcastUtterance.voice=podcastVoice;
+    podcastUtterance.rate=1; podcastUtterance.pitch=1;
+    podcastUtterance.onboundary=event=>{
+      if (!podcastActive || !Number.isFinite(event.charIndex)) return;
+      const index=event.charIndex; let display='';
+      if (podcastMode==='word') {
+        const match=podcastText.slice(index).match(/^\s*([^\s]+)/);
+        display=match ? match[1] : '';
+      } else {
+        const segment=podcastSegments.find(item=>index>=item.index && index<item.end) || podcastSegments.find(item=>item.index>=index);
+        display=segment?.text || '';
+      }
+      const node=document.querySelector('.podcast-live-text');
+      if(node && display) node.textContent=display;
+    };
+    podcastUtterance.onend=()=>{
+      if(!podcastActive)return;
+      const node=document.querySelector('.podcast-live-text');
+      if(node)node.textContent='Finished listening.';
+      podcastPaused=true; updatePodcastPlayButton();
+    };
+    podcastUtterance.onerror=event=>{
+      if(event.error==='canceled' || event.error==='interrupted')return;
+      const node=document.querySelector('.podcast-live-text');
+      if(node)node.textContent='Audio could not be played. Please try again.';
+    };
+    speechSynthesis.speak(podcastUtterance);
+  }
+  function updatePodcastPlayButton() {
+    const button=document.querySelector('.podcast-play-toggle');
+    if(!button)return;
+    button.setAttribute('aria-label',podcastPaused?'Play':'Pause');
+    button.classList.toggle('is-paused',podcastPaused);
+  }
+  function togglePodcastPlayback() {
+    if(!podcastActive)return;
+    if(podcastPaused) {
+      if(speechSynthesis.paused) speechSynthesis.resume();
+      else if(!speechSynthesis.speaking) speakPodcastArticle();
+      podcastPaused=false;
+    } else { speechSynthesis.pause(); podcastPaused=true; }
+    updatePodcastPlayButton();
+  }
+  function closePodcastMode() {
+    if(podcastClosing)return;
+    podcastClosing=true; podcastActive=false; speechSynthesis.cancel();
+    const overlay=document.querySelector('.podcast-mode');
+    if(overlay){overlay.classList.remove('is-visible');setTimeout(()=>overlay.remove(),520);}
+  }
+  document.addEventListener('click',event=>{
+    const more=event.target.closest('.article-more-button');
+    if(more) {
+      const menu=more.parentElement.querySelector('.article-more-menu');
+      const open=menu.hidden; menu.hidden=!open; more.setAttribute('aria-expanded',String(open)); return;
+    }
+    const action=event.target.closest('[data-article-action]');
+    if(action) {
+      const menu=action.closest('.article-more-menu'); menu.hidden=true;
+      menu.parentElement.querySelector('.article-more-button')?.setAttribute('aria-expanded','false');
+      if(action.dataset.articleAction==='listen') showPodcastPreferences();
+      if(action.dataset.articleAction==='share') {
+        const url=location.href;
+        if(navigator.share) navigator.share({title:document.title,url}).catch(()=>{});
+        else if(navigator.clipboard?.writeText) navigator.clipboard.writeText(url).then(()=>{const msg=document.getElementById('feedMessage');if(msg)msg.textContent='Article link copied.';}).catch(()=>{});
+      }
+      return;
+    }
+    if(!event.target.closest('.article-actions')) {
+      document.querySelectorAll('.article-more-menu').forEach(menu=>menu.hidden=true);
+      document.querySelectorAll('.article-more-button').forEach(button=>button.setAttribute('aria-expanded','false'));
+    }
+  });
 
   document.querySelectorAll('.category-nav a').forEach(link => link.addEventListener('click', event => {
     event.preventDefault();
