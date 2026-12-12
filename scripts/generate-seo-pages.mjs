@@ -19,11 +19,11 @@ const profileIds=[...new Set(articles.map(a=>a.author_id).filter(Boolean))];
 const profileById=new Map();
 if(profileIds.length){
   const profileEndpoint=new URL('/rest/v1/profiles',SUPABASE_URL);
-  profileEndpoint.search=new URLSearchParams({select:'id,display_name,bio,avatar_url',id:'in.('+profileIds.join(',')+')'}).toString();
+  profileEndpoint.search=new URLSearchParams({select:'user_id,public_name,bio,avatar_url',user_id:'in.('+profileIds.join(',')+')'}).toString();
   const profileResponse=await fetch(profileEndpoint,{headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+SUPABASE_KEY}});
   if(!profileResponse.ok) throw new Error('Supabase author profile fetch failed ('+profileResponse.status+'): '+await profileResponse.text());
   const profileRows=await profileResponse.json();
-  for(const profile of profileRows) profileById.set(profile.id,profile);
+  for(const profile of profileRows) profileById.set(profile.user_id,profile);
 }
 const root = path.join(process.cwd(),'stories');
 await fs.mkdir(root,{recursive:true});
@@ -34,7 +34,7 @@ const current = [];
 const xml = value => esc(value).replace(/&#39;/g,'&apos;');
 
 const authorSlug = name => String(name || 'hello-newsroom').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'hello-newsroom';
-const authors = [...new Map(articles.map(article => { const profile=profileById.get(article.author_id); const name=String(profile?.display_name||article.author_name||'Hello? Newsroom').trim(); const key=article.author_id||name; return [key,{id:article.author_id||null,name,slug:authorSlug(name),bio:profile?.bio||'',avatar_url:profile?.avatar_url||null,articles:[]}]; })).values()];
+const authors = [...new Map(articles.map(article => { const profile=profileById.get(article.author_id); const name=String(profile?.public_name||article.author_name||'Hello? Newsroom').trim(); const key=article.author_id||name; return [key,{id:article.author_id||null,name,slug:authorSlug(name),bio:profile?.bio||'',avatar_url:profile?.avatar_url||null,articles:[]}]; })).values()];
 for (const author of authors) author.articles = articles.filter(a => author.id ? a.author_id===author.id : String(a.author_name||'Hello? Newsroom').trim()===author.name);
 authors.sort((a,b) => a.name.localeCompare(b.name));
 const authorForArticle = article => authors.find(a => a.id && a.id===article.author_id) || authors.find(a => !a.id && a.name===String(article.author_name||'Hello? Newsroom').trim()) || {name:String(article.author_name||'Hello? Newsroom').trim(),slug:authorSlug(article.author_name)};
