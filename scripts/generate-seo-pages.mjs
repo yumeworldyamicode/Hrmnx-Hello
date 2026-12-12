@@ -22,6 +22,12 @@ let previous = [];
 try { previous = JSON.parse(await fs.readFile(manifestPath,'utf8')); } catch {}
 const current = [];
 const xml = value => esc(value).replace(/&#39;/g,'&apos;');
+
+const authorSlug = name => String(name || 'hello-newsroom').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'hello-newsroom';
+const authors = [...new Map(articles.filter(a => a.author_name).map(a => [String(a.author_name).trim(), { name:String(a.author_name).trim(), slug:authorSlug(a.author_name), articles:[] }])).values()];
+for (const author of authors) author.articles = articles.filter(a => String(a.author_name || '').trim() === author.name);
+authors.sort((a,b) => a.name.localeCompare(b.name));
+
 const sectionHtml = section => '<section class="article-section">'+(section.heading?'<h2>'+esc(section.heading)+'</h2>':'')+(section.body?'<p>'+esc(section.body).split(/\r?\n/).join('<br>\n')+'</p>':'')+'</section>';
 
 for(const article of articles){
@@ -32,7 +38,9 @@ for(const article of articles){
   const published=new Date(article.published_at).toISOString();
   const modified=new Date(article.updated_at||article.published_at).toISOString();
   const sections=Array.isArray(article.sections)?article.sections:[];
-  const schema={'@context':'https://schema.org','@type':'NewsArticle',mainEntityOfPage:{'@type':'WebPage','@id':canonical},headline:article.title,description:article.subtitle||article.title,datePublished:published,dateModified:modified,author:{'@type':'Person',name:article.author_name||'Hello? Newsroom'},publisher:{'@type':'NewsMediaOrganization',name:'Hello?',url:SITE+'/',logo:{'@type':'ImageObject',url:SITE+'/hello-mark.svg'}},articleSection:categoryName(article.category),inLanguage:'en',isAccessibleForFree:true,articleBody:sections.map(s=>[s.heading,s.body].filter(Boolean).join('\n')).join('\n\n')};
+  const authorName=String(article.author_name||'Hello? Newsroom').trim();
+  const authorUrl=SITE+'/authors/'+authorSlug(authorName)+'/';
+  const schema={'@context':'https://schema.org','@type':'NewsArticle',mainEntityOfPage:{'@type':'WebPage','@id':canonical},headline:article.title,description:article.subtitle||article.title,datePublished:published,dateModified:modified,author:{'@type':'Person',name:authorName,url:authorUrl},publisher:{'@type':'NewsMediaOrganization',name:'Hello?',url:SITE+'/',logo:{'@type':'ImageObject',url:SITE+'/hello-mark.svg'}},articleSection:categoryName(article.category),inLanguage:'en',isAccessibleForFree:true,articleBody:sections.map(s=>[s.heading,s.body].filter(Boolean).join('\n')).join('\n\n')};
   if(article.thumbnail_url) schema.image=[article.thumbnail_url];
   const imageMeta=article.thumbnail_url?'<meta property="og:image" content="'+esc(article.thumbnail_url)+'">\n':'';
   const hero=article.thumbnail_url?'<img class="article-hero" src="'+esc(article.thumbnail_url)+'" alt="'+esc(article.title)+'">\n':'';
@@ -51,7 +59,7 @@ for(const article of articles){
 '<div class="top-rule"></div><header class="site-header"><div class="masthead"><a class="brand" href="/" aria-label="Hello? home"><span>Hello?</span></a><div class="masthead-tools"><a class="portal-shortcut" href="/">Back to stories</a></div></div></header>',
 '<main id="articlePage" class="article-page"><div class="article-topline"><a href="/">Hello?</a><span>'+esc(categoryName(article.category))+'</span><div class="article-actions"><button class="article-more-button" type="button" aria-label="Article options" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="19" cy="12" r="1.7" fill="currentColor"/></svg></button><div class="article-more-menu" hidden><button type="button" data-article-action="share" aria-label="Share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" data-article-action="listen" aria-label="Listen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l5 4V6l-5 4H4Zm12-2a6 6 0 0 1 0 8m2.5-10.5a9.5 9.5 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div></div></div>',
 '<h1>'+esc(article.title)+'</h1><p class="article-subtitle">'+esc(article.subtitle||'')+'</p>',
-'<div class="article-byline">By '+esc(article.author_name||'Hello? Newsroom')+' · <time datetime="'+esc(published)+'">'+esc(dateTimeText(published))+'</time></div>',
+'<div class="article-byline">By <a href="'+esc(authorUrl)+'">'+esc(authorName)+'</a> · <time datetime="'+esc(published)+'">'+esc(dateTimeText(published))+'</time></div>',
 hero,body,'</main>',
 '<footer class="site-footer"><span>© 2026 Hrmnx Entertainment</span><nav aria-label="Publication information"><a href="/about.html">About Hello?</a><a href="/editorial-policy.html">Editorial standards</a><a href="mailto:business@yumeworldyami.net">Contact</a></nav></footer>',
 '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.min.js"></script><script src="/app.js?v=20261212-seo"></script>',
@@ -61,11 +69,26 @@ hero,body,'</main>',
   await fs.mkdir(dir,{recursive:true});
   await fs.writeFile(path.join(dir,'index.html'),html,'utf8');
 }
+
+const authorRoot=path.join(process.cwd(),'authors');
+await fs.mkdir(authorRoot,{recursive:true});
+const initials = name => String(name||'').trim().split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join('').toUpperCase() || 'H';
+const cards=authors.map(a=>'<article class="author-card"><a class="author-avatar" href="/authors/'+esc(a.slug)+'/" aria-hidden="true">'+esc(initials(a.name))+'</a><div><h2><a href="/authors/'+esc(a.slug)+'/">'+esc(a.name)+'</a></h2><p>'+a.articles.length+' '+(a.articles.length===1?'published story':'published stories')+'</p></div></article>').join('\n');
+const indexHtml='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="index, follow"><link rel="canonical" href="'+SITE+'/authors/"><meta name="description" content="Meet the writers behind Hello? news and stories."><title>Our authors | Hello?</title><link rel="stylesheet" href="/styles.css?v=20261212-authors"></head><body><div class="top-rule"></div><header class="site-header"><div class="masthead"><a class="brand" href="/">Hello?</a><div class="masthead-tools"><a class="portal-shortcut" href="/">Back to stories</a></div></div></header><main class="authors-page"><div class="authors-kicker">HELLO? / THE NEWSROOM</div><h1>Our authors</h1><p class="authors-intro">Meet the people credited with the stories published by Hello?.</p><div class="authors-grid">'+(cards||'<p>No author profiles are available yet.</p>')+'</div></main><footer class="site-footer"><span>© 2026 Hrmnx Entertainment</span><nav><a href="/about.html">About Hello?</a><a href="/editorial-policy.html">Editorial standards</a><a href="mailto:business@yumeworldyami.net">Contact</a></nav></footer></body></html>';
+await fs.writeFile(path.join(authorRoot,'index.html'),indexHtml,'utf8');
+for(const author of authors){
+ const url=SITE+'/authors/'+author.slug+'/';
+ const schema={'@context':'https://schema.org','@type':'ProfilePage',mainEntity:{'@type':'Person',name:author.name,url},isPartOf:{'@type':'NewsMediaOrganization',name:'Hello?',url:SITE+'/'}};
+ const stories=author.articles.map(a=>'<article class="author-story"><div class="story-category">'+esc(categoryName(a.category))+'</div><h2><a href="/stories/'+encodeURIComponent(a.slug)+'/">'+esc(a.title)+'</a></h2>'+(a.subtitle?'<p>'+esc(a.subtitle)+'</p>':'')+'<time datetime="'+esc(new Date(a.published_at).toISOString())+'">'+esc(dateTimeText(a.published_at))+'</time></article>').join('\n');
+ const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="index, follow"><link rel="canonical" href="'+esc(url)+'"><meta name="description" content="Articles written by '+esc(author.name)+' for Hello?."><title>'+esc(author.name)+' | Hello? author</title><link rel="stylesheet" href="/styles.css?v=20261212-authors"><script type="application/ld+json">'+safeJson(schema)+'</script></head><body><div class="top-rule"></div><header class="site-header"><div class="masthead"><a class="brand" href="/">Hello?</a><div class="masthead-tools"><a class="portal-shortcut" href="/authors/">All authors</a></div></div></header><main class="author-profile"><a class="authors-back" href="/authors/">All authors</a><div class="author-profile-heading"><div class="author-avatar author-avatar-large" aria-hidden="true">'+esc(initials(author.name))+'</div><div><div class="authors-kicker">HELLO? / AUTHOR</div><h1>'+esc(author.name)+'</h1><p>'+author.articles.length+' '+(author.articles.length===1?'published story':'published stories')+'</p></div></div><section class="author-articles"><h2>Stories by '+esc(author.name)+'</h2>'+stories+'</section></main><footer class="site-footer"><span>© 2026 Hrmnx Entertainment</span><nav><a href="/about.html">About Hello?</a><a href="/editorial-policy.html">Editorial standards</a><a href="mailto:business@yumeworldyami.net">Contact</a></nav></footer></body></html>';
+ const dir=path.join(authorRoot,author.slug);await fs.mkdir(dir,{recursive:true});await fs.writeFile(path.join(dir,'index.html'),html,'utf8');
+}
+
 for(const stale of previous){
   if(!current.includes(stale)&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(stale)) await fs.rm(path.join(root,stale),{recursive:true,force:true});
 }
 await fs.writeFile(manifestPath,JSON.stringify(current.sort(),null,2)+'\n','utf8');
-const entries=[{url:'/'},{url:'/about.html'},{url:'/editorial-policy.html'},...articles.map(a=>({url:'/stories/'+a.slug+'/',date:a.updated_at||a.published_at}))];
+const entries=[{url:'/'},{url:'/about.html'},{url:'/editorial-policy.html'},{url:'/authors/'},...authors.map(a=>({url:'/authors/'+a.slug+'/'})),...articles.map(a=>({url:'/stories/'+a.slug+'/',date:a.updated_at||a.published_at}))];
 const sitemap='<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+entries.map(e=>'  <url><loc>'+xml(SITE+e.url)+'</loc>'+(e.date?'<lastmod>'+new Date(e.date).toISOString()+'</lastmod>':'')+'</url>').join('\n')+'\n</urlset>\n';
 await fs.writeFile('sitemap.xml',sitemap,'utf8');
 const cutoff=Date.now()-2*24*60*60*1000;
