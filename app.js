@@ -5,7 +5,8 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const slugify = value => value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'hello-story';
   const categoryName = value => ({artists:'Artists',music:'Music',announcements:'Announcements',projects:'Projects'}[value] || 'News');
-  const dateText = value => value ? new Date(value).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}) : '';\n  const dateTimeText = value => value ? new Date(value).toLocaleString('en-GB',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'UTC',timeZoneName:'short'}) : '';\n  const setMeta = (selector, value) => {let node=document.querySelector(selector);if(!node){node=document.createElement('meta');const key=selector.match(/\"([^\"]+)\"/)[1];node.setAttribute(selector.startsWith('meta[property=')?'property':'name',key);document.head.appendChild(node);}node.setAttribute('content',value||'');};
+  const dateText = value => value ? new Date(value).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}) : '';
+  const dateTimeText = value => value ? new Date(value).toLocaleString('en-GB',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'UTC',timeZoneName:'short'}) : '';\n  const setMeta = (selector, value) => {let node=document.querySelector(selector);if(!node){node=document.createElement('meta');const key=selector.match(/\"([^\"]+)\"/)[1];node.setAttribute(selector.startsWith('meta[property=')?'property':'name',key);document.head.appendChild(node);}node.setAttribute('content',value||'');};
   const fallbackImage = '<div class="card-placeholder"></div>';
 
   if (!client) {
