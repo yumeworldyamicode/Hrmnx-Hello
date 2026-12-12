@@ -61,7 +61,7 @@ for(const article of articles){
 '<h1>'+esc(article.title)+'</h1><p class="article-subtitle">'+esc(article.subtitle||'')+'</p>',
 '<div class="article-byline">By <a href="'+esc(authorUrl)+'">'+esc(authorName)+'</a> · <time datetime="'+esc(published)+'">'+esc(dateTimeText(published))+'</time></div>',
 hero,body,'</main>',
-'<footer class="site-footer"><span>© 2026 Hrmnx Entertainment</span><nav aria-label="Publication information"><a href="/about.html">About Hello?</a><a href="/editorial-policy.html">Editorial standards</a><a href="mailto:business@yumeworldyami.net">Contact</a></nav></footer>',
+'<footer class="site-footer"><span>© 2026 Hrmnx Entertainment</span><nav aria-label="Publication information"><a href="/about.html">About Hello?</a><a href="/authors/">Our authors</a><a href="/editorial-policy.html">Editorial standards</a><a href="mailto:business@yumeworldyami.net">Contact</a></nav></footer>',
 '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.min.js"></script><script src="/app.js?v=20261212-seo"></script>',
 '</body></html>'
   ].join('\n');
