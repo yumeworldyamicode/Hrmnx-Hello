@@ -76,7 +76,7 @@
   }
 
   async function showArticle(slug) {
-    const { data: story, error } = await client.from('hello_articles').select('*').eq('slug',slug).eq('status','published').maybeSingle();
+    const { data: story, error } = await client.from('hello_articles').select('*,author_profile:hello_journal_profiles!hello_articles_journal_author_fkey(public_name,bio,avatar_url)').eq('slug',slug).eq('status','published').maybeSingle();
     if (error || !story) return;
     document.getElementById('homePage').hidden = true;
     const page = document.getElementById('articlePage');
