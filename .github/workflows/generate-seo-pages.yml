@@ -1,0 +1,50 @@
+name: Generate Hello SEO pages
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/30 * * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/generate-seo-pages.mjs'
+      - '.github/workflows/generate-seo-pages.yml'
+      - 'app.js'
+      - 'index.html'
+      - 'robots.txt'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hello-seo-pages
+  cancel-in-progress: true
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out publication
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Generate crawlable article pages and sitemaps
+        env:
+          SUPABASE_URL: https://bftgnubawqwvpbqkldpm.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_Uoky_Y8iSnzCu0wOa5_y-w_McGOJcJ4
+        run: node scripts/generate-seo-pages.mjs
+      - name: Commit generated publication pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add stories sitemap.xml news-sitemap.xml
+          if git diff --cached --quiet; then
+            echo "No generated SEO changes."
+            exit 0
+          fi
+          git commit -m "Generate crawlable Hello article pages"
+          git push origin HEAD:main
