@@ -5,6 +5,7 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const slugify = value => value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'hello-story';
   const authorSlug = value => String(value || 'hello-newsroom').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'hello-newsroom';
+  const authorNameFor = story => story.author_profile?.display_name || story.author_name || 'Hello? Newsroom';
   const categoryName = value => ({artists:'Artists',music:'Music',announcements:'Announcements',projects:'Projects'}[value] || 'News');
   const dateText = value => value ? new Date(value).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}) : '';
   const dateTimeText = value => value ? new Date(value).toLocaleString('en-GB',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'UTC',timeZoneName:'short'}) : '';
@@ -32,7 +33,7 @@
     grid.innerHTML = '<p class="empty-state">Loading the latest stories…</p>';
     try {
       const { data, error } = await client.from('hello_articles')
-        .select('id,slug,title,subtitle,category,thumbnail_url,sections,author_name,published_at')
+        .select('id,slug,title,subtitle,category,thumbnail_url,sections,author_id,author_name,author_profile:profiles!hello_articles_author_id_fkey(display_name,bio,avatar_url),published_at')
         .eq('status', 'published')
         .not('published_at', 'is', null)
         .order('published_at', { ascending: false });
@@ -46,7 +47,7 @@
     const side = document.getElementById('sideStories');
     if (stories.length) {
       const first = stories[0];
-      lead.innerHTML = `${first.thumbnail_url ? '<img class="lead-image" src="'+esc(first.thumbnail_url)+'" alt="">' : '<div class="lead-placeholder"><span>HELLO?</span></div>'}<div class="lead-story-copy"><div class="story-category">${esc(categoryName(first.category))}</div><h2><a href="/stories/${encodeURIComponent(first.slug)}/">${esc(first.title)}</a></h2><p>${esc(first.subtitle)}</p><div class="story-byline"><a href="/authors/${encodeURIComponent(authorSlug(first.author_name))}/">${esc(first.author_name)}</a> · ${esc(dateText(first.published_at))}</div></div>`;
+      lead.innerHTML = `${first.thumbnail_url ? '<img class="lead-image" src="'+esc(first.thumbnail_url)+'" alt="">' : '<div class="lead-placeholder"><span>HELLO?</span></div>'}<div class="lead-story-copy"><div class="story-category">${esc(categoryName(first.category))}</div><h2><a href="/stories/${encodeURIComponent(first.slug)}/">${esc(first.title)}</a></h2><p>${esc(first.subtitle)}</p><div class="story-byline"><a href="/authors/${encodeURIComponent(authorSlug(authorNameFor(first)))}/">${esc(authorNameFor(first))}</a> · ${esc(dateText(first.published_at))}</div></div>`;
       side.innerHTML = stories.slice(1,3).map(story => `<article class="side-story">${story.thumbnail_url ? '<img src="'+esc(story.thumbnail_url)+'" alt="">' : '<div class="card-placeholder"></div>'}<div><div class="story-category">${esc(categoryName(story.category))}</div><h2><a href="/stories/${encodeURIComponent(story.slug)}/">${esc(story.title)}</a></h2><p>${esc(story.subtitle)}</p></div></article>`).join('') || '<article><h2>More from Hrmnx</h2><p>New stories will appear here as they are published.</p></article>';
     }
       const params = new URLSearchParams(location.search);
@@ -71,7 +72,7 @@
     });
     document.getElementById('sectionTitle').textContent = category === 'all' ? 'Latest stories' : categoryName(category);
     document.getElementById('storyCount').textContent = filtered.length ? filtered.length + (filtered.length === 1 ? ' story' : ' stories') : '';
-    grid.innerHTML = filtered.length ? filtered.map(story => `<article class="story-card"><a href="/stories/${encodeURIComponent(story.slug)}/">${story.thumbnail_url ? '<img src="'+esc(story.thumbnail_url)+'" alt="">' : fallbackImage}</a><div class="story-category">${esc(categoryName(story.category))}</div><h3><a href="/stories/${encodeURIComponent(story.slug)}/">${esc(story.title)}</a></h3><p>${esc(story.subtitle)}</p><div class="story-meta"><a href="/authors/${encodeURIComponent(authorSlug(story.author_name))}/">${esc(story.author_name)}</a> · ${esc(dateText(story.published_at))}</div></article>`).join('') : '<p class="empty-state">No stories match this search yet.</p>';
+    grid.innerHTML = filtered.length ? filtered.map(story => `<article class="story-card"><a href="/stories/${encodeURIComponent(story.slug)}/">${story.thumbnail_url ? '<img src="'+esc(story.thumbnail_url)+'" alt="">' : fallbackImage}</a><div class="story-category">${esc(categoryName(story.category))}</div><h3><a href="/stories/${encodeURIComponent(story.slug)}/">${esc(story.title)}</a></h3><p>${esc(story.subtitle)}</p><div class="story-meta"><a href="/authors/${encodeURIComponent(authorSlug(authorNameFor(story)))}/">${esc(authorNameFor(story))}</a> · ${esc(dateText(story.published_at))}</div></article>`).join('') : '<p class="empty-state">No stories match this search yet.</p>';
   }
 
   async function showArticle(slug) {
@@ -89,7 +90,7 @@
     setMeta('meta[property="og:description"]',story.subtitle||story.title);
     setMeta('meta[property="og:url"]',articleUrl.href);
     if(story.thumbnail_url)setMeta('meta[property="og:image"]',story.thumbnail_url);
-    const structuredArticle={"@context":"https://schema.org","@type":"NewsArticle","mainEntityOfPage":{"@type":"WebPage","@id":articleUrl.href},"headline":story.title,"description":story.subtitle||story.title,"datePublished":story.published_at,"dateModified":story.updated_at||story.published_at,"author":{"@type":"Person","name":story.author_name,"url":"https://hello.hrmnx.site/authors/"+authorSlug(story.author_name)+"/"},"publisher":{"@type":"NewsMediaOrganization","name":"Hello?","url":"https://hello.hrmnx.site/","logo":{"@type":"ImageObject","url":"https://hello.hrmnx.site/hello-mark.svg"}},"articleSection":categoryName(story.category),"inLanguage":"en","isAccessibleForFree":true,"articleBody":(story.sections||[]).map(section=>(section.heading?section.heading+"\n":"")+section.body).join("\n\n")};
+    const structuredArticle={"@context":"https://schema.org","@type":"NewsArticle","mainEntityOfPage":{"@type":"WebPage","@id":articleUrl.href},"headline":story.title,"description":story.subtitle||story.title,"datePublished":story.published_at,"dateModified":story.updated_at||story.published_at,"author":{"@type":"Person","name":authorNameFor(story),"url":"https://hello.hrmnx.site/authors/"+authorSlug(authorNameFor(story))+"/",...(story.author_profile?.avatar_url?{"image":story.author_profile.avatar_url}:{})},"publisher":{"@type":"NewsMediaOrganization","name":"Hello?","url":"https://hello.hrmnx.site/","logo":{"@type":"ImageObject","url":"https://hello.hrmnx.site/hello-mark.svg"}},"articleSection":categoryName(story.category),"inLanguage":"en","isAccessibleForFree":true,"articleBody":(story.sections||[]).map(section=>(section.heading?section.heading+"\n":"")+section.body).join("\n\n")};
     if(story.thumbnail_url)structuredArticle.image=[story.thumbnail_url];
     let jsonLd=document.getElementById('helloArticleSchema');if(!jsonLd){jsonLd=document.createElement('script');jsonLd.type='application/ld+json';jsonLd.id='helloArticleSchema';document.head.appendChild(jsonLd);}
     jsonLd.textContent=JSON.stringify(structuredArticle).replace(/</g,'\\u003c');
