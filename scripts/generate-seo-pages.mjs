@@ -84,6 +84,14 @@ hero,body,'</main>',
 
 const authorRoot=path.join(process.cwd(),'authors');
 await fs.mkdir(authorRoot,{recursive:true});
+const authorManifestPath=path.join(authorRoot,'.generated-slugs.json');
+let previousAuthors=[];
+try { previousAuthors=JSON.parse(await fs.readFile(authorManifestPath,'utf8')); } catch {}
+const currentAuthors=authors.map(author=>author.slug);
+for(const stale of previousAuthors){
+  if(!currentAuthors.includes(stale)&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(stale)) await fs.rm(path.join(authorRoot,stale),{recursive:true,force:true});
+}
+await fs.writeFile(authorManifestPath,JSON.stringify(currentAuthors.sort(),null,2)+'\\n','utf8');
 const initials = name => String(name||'').trim().split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join('').toUpperCase() || 'H';
 const cards=authors.map(a=>'<article class="author-card"><a class="author-avatar" href="/authors/'+esc(a.slug)+'/" aria-hidden="true">'+(a.avatar_url?'<img src="'+esc(a.avatar_url)+'" alt="" loading="lazy">':esc(initials(a.name)))+'</a><div><h2><a href="/authors/'+esc(a.slug)+'/">'+esc(a.name)+'</a></h2><p>'+a.articles.length+' '+(a.articles.length===1?'published story':'published stories')+'</p>'+(a.bio?'<p class="author-card-bio">'+esc(a.bio)+'</p>':'')+'</div></article>').join('\n');
 const indexHtml='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="index, follow"><link rel="canonical" href="'+SITE+'/authors/"><meta name="description" content="Meet the writers behind Hello? news and stories."><title>Our authors | Hello?</title><link rel="stylesheet" href="/styles.css?v=20261212-authors"></head><body><div class="top-rule"></div><header class="site-header"><div class="masthead"><a class="brand" href="/">Hello?</a><div class="masthead-tools"><a class="portal-shortcut" href="/">Back to stories</a></div></div></header><main class="authors-page"><div class="authors-kicker">HELLO? / THE NEWSROOM</div><h1>Our authors</h1><p class="authors-intro">Meet the people credited with the stories published by Hello?.</p><div class="authors-grid">'+(cards||'<p>No author profiles are available yet.</p>')+'</div></main><footer class="site-footer"><span>© 2026 Hrmnx Entertainment</span><nav><a href="/about.html">About Hello?</a><a href="/editorial-policy.html">Editorial standards</a><a href="mailto:business@yumeworldyami.net">Contact</a></nav></footer></body></html>';
