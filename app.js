@@ -5,7 +5,7 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const slugify = value => value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'hello-story';
   const authorSlug = value => String(value || 'hello-newsroom').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'hello-newsroom';
-  const authorNameFor = story => story.author_profile?.display_name || story.author_name || 'Hello? Newsroom';
+  const authorNameFor = story => story.author_profile?.public_name || story.author_name || 'Hello? Newsroom';
   const categoryName = value => ({artists:'Artists',music:'Music',announcements:'Announcements',projects:'Projects'}[value] || 'News');
   const dateText = value => value ? new Date(value).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}) : '';
   const dateTimeText = value => value ? new Date(value).toLocaleString('en-GB',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'UTC',timeZoneName:'short'}) : '';
@@ -33,7 +33,7 @@
     grid.innerHTML = '<p class="empty-state">Loading the latest stories…</p>';
     try {
       const { data, error } = await client.from('hello_articles')
-        .select('id,slug,title,subtitle,category,thumbnail_url,sections,author_id,author_name,author_profile:profiles!hello_articles_author_id_fkey(display_name,bio,avatar_url),published_at')
+        .select('id,slug,title,subtitle,category,thumbnail_url,sections,author_id,author_name,author_profile:hello_journal_profiles!hello_articles_journal_author_fkey(public_name,bio,avatar_url),published_at')
         .eq('status', 'published')
         .not('published_at', 'is', null)
         .order('published_at', { ascending: false });
