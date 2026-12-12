@@ -10,6 +10,9 @@ on:
       - 'scripts/generate-seo-pages.mjs'
       - '.github/workflows/generate-seo-pages.yml'
       - 'app.js'
+      - 'portal.js'
+      - 'portal/index.html'
+      - 'styles.css'
       - 'index.html'
       - 'robots.txt'
 
@@ -32,6 +35,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check JavaScript syntax
+        run: node --check app.js && node --check portal.js && node --check scripts/generate-seo-pages.mjs
       - name: Generate crawlable article pages and sitemaps
         env:
           SUPABASE_URL: https://bftgnubawqwvpbqkldpm.supabase.co
