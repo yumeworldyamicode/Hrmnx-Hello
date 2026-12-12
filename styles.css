@@ -67,3 +67,6 @@
 @media(max-width:520px){.podcast-preferences{padding:30px 22px 22px}.podcast-preferences h2{font-size:27px}.podcast-live-text{font-size:clamp(23px,7vw,34px);width:calc(100% - 34px)}.podcast-play-toggle{width:54px;height:54px}}
 
 .podcast-voice-label-spaced{margin-top:14px}
+
+.site-footer nav{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.site-footer nav a{text-decoration:underline;text-underline-offset:3px}
