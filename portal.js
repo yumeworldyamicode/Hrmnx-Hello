@@ -6,7 +6,7 @@
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const slugify = value => value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'hello-story';
-  let user = null, authorName = '', currentArticleId = null, currentSlug = '';
+  let user = null, authorName = '', authorBio = '', authorAvatarUrl = null, currentArticleId = null, currentSlug = '';
 
   function message(id, text) { const el=$(id); if(el) el.textContent=text; }
   function fullName(value) { return value.trim().split(/\s+/).filter(Boolean).length >= 2; }
@@ -23,9 +23,14 @@
       message('loginMessage','This Nemawashi account has not been granted access to the Hello? newsroom.');
       return;
     }
-    const { data:profile, error:profileError } = await client.from('profiles').select('display_name,avatar_url').eq('id',user.id).maybeSingle();
+    const { data:profile, error:profileError } = await client.from('profiles').select('display_name,avatar_url,bio').eq('id',user.id).maybeSingle();
     if (profileError) { message('loginMessage','Could not load your Nemawashi profile. Please try again.'); return; }
     authorName = profile?.display_name || '';
+    authorBio = profile?.bio || '';
+    authorAvatarUrl = profile?.avatar_url || null;
+    $('fullName').value = authorName;
+    $('authorBio').value = authorBio;
+    updateAuthorAvatarPreview();
     $('signedInLabel').textContent = user.email || 'Signed in';
     setSignedIn(true);
     if (!fullName(authorName)) {
@@ -45,13 +50,55 @@
     loadList();
   }
 
+  function updateAuthorAvatarPreview() {
+    const image=$('authorAvatarPreview'), fallback=$('authorAvatarFallback');
+    if(authorAvatarUrl){
+      image.src=authorAvatarUrl;image.hidden=false;fallback.hidden=true;
+    }else{
+      image.removeAttribute('src');image.hidden=true;fallback.hidden=false;
+      fallback.textContent=(authorName||'H').trim().split(/\s+/).slice(0,2).map(part=>part[0]).join('').toUpperCase()||'H';
+    }
+  }
+
+  async function uploadAuthorAvatar() {
+    const file=$('authorAvatarFile').files?.[0];
+    if(!file)return true;
+    const allowed=['image/jpeg','image/png','image/webp','image/gif'];
+    if(!allowed.includes(file.type)){message('profileMessage','Choose a JPG, PNG, WebP or GIF image.');return false;}
+    if(file.size>5*1024*1024){message('profileMessage','The profile picture must be 5 MB or smaller.');return false;}
+    const extension=file.type==='image/jpeg'?'jpg':file.type.split('/')[1];
+    const storagePath='hello/authors/'+user.id+'/'+Date.now()+'.'+extension;
+    message('profileMessage','Uploading profile picture…');
+    const {error}=await client.storage.from('website-assets').upload(storagePath,file,{cacheControl:'3600',upsert:false,contentType:file.type});
+    if(error){message('profileMessage','Could not upload profile picture: '+error.message);return false;}
+    authorAvatarUrl=client.storage.from('website-assets').getPublicUrl(storagePath).data.publicUrl;
+    updateAuthorAvatarPreview();
+    return true;
+  }
+
   async function saveAuthorName() {
     const value=$('fullName').value.trim();
     if (!fullName(value)) { message('profileMessage','Please enter your first and last name.'); return; }
-    const { error }=await client.from('profiles').update({display_name:value}).eq('id',user.id);
-    if(error){message('profileMessage','Could not save your profile name: '+error.message);return;}
     authorName=value;
+    authorBio=$('authorBio').value.trim();
+    if(!(await uploadAuthorAvatar()))return;
+    message('profileMessage','Saving author profile…');
+    const { error }=await client.from('profiles').update({display_name:authorName,bio:authorBio,avatar_url:authorAvatarUrl}).eq('id',user.id);
+    if(error){message('profileMessage','Could not save your profile: '+error.message);return;}
+    $('authorAvatarFile').value='';
+    updateAuthorAvatarPreview();
     openEditor();
+    message('editorMessage','Author profile saved. Your public author page will update after the next site build.');
+  }
+
+  function showAuthorProfile() {
+    $('instagramWorkspace').classList.add('hidden');
+    $('storyForm').classList.add('hidden');
+    $('profilePanel').classList.remove('hidden');
+    $('editorHeading').textContent='Author profile';
+    $('fullName').value=authorName;
+    $('authorBio').value=authorBio;
+    updateAuthorAvatarPreview();
   }
 
   function resetForm() {
@@ -145,6 +192,9 @@
     await checkSession();
   });
   $('saveName').addEventListener('click',saveAuthorName);
+  $('openAuthorProfile').addEventListener('click',showAuthorProfile);
+  $('authorAvatarFile').addEventListener('change',uploadAuthorAvatar);
+  $('clearAuthorAvatar').addEventListener('click',()=>{authorAvatarUrl=null;$('authorAvatarFile').value='';updateAuthorAvatarPreview();message('profileMessage','Profile picture will be removed when you save.');});
   $('newStory').addEventListener('click',()=>{$('instagramWorkspace').classList.add('hidden');$('storyForm').classList.remove('hidden');resetForm();$('editorHeading').textContent='Create a story';});
   $('addSection').addEventListener('click',()=>addSection('',''));
   $('storyForm').addEventListener('submit',event=>{event.preventDefault();saveStory('draft');});
