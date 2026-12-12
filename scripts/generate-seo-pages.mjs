@@ -18,10 +18,10 @@ if(!Array.isArray(articles)) throw new Error('Unexpected Supabase article respon
 const profileIds=[...new Set(articles.map(a=>a.author_id).filter(Boolean))];
 const profileById=new Map();
 if(profileIds.length){
-  const profileEndpoint=new URL('/rest/v1/profiles',SUPABASE_URL);
+  const profileEndpoint=new URL('/rest/v1/hello_journal_profiles',SUPABASE_URL);
   profileEndpoint.search=new URLSearchParams({select:'user_id,public_name,bio,avatar_url',user_id:'in.('+profileIds.join(',')+')'}).toString();
   const profileResponse=await fetch(profileEndpoint,{headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+SUPABASE_KEY}});
-  if(!profileResponse.ok) throw new Error('Supabase author profile fetch failed ('+profileResponse.status+'): '+await profileResponse.text());
+  if(!profileResponse.ok) throw new Error('Supabase Hello journalist profile fetch failed ('+profileResponse.status+'): '+await profileResponse.text());
   const profileRows=await profileResponse.json();
   for(const profile of profileRows) profileById.set(profile.user_id,profile);
 }
