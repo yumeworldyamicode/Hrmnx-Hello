@@ -7,7 +7,17 @@
   const categoryName = value => ({artists:'Artists',music:'Music',announcements:'Announcements',projects:'Projects'}[value] || 'News');
   const dateText = value => value ? new Date(value).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}) : '';
   const dateTimeText = value => value ? new Date(value).toLocaleString('en-GB',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'UTC',timeZoneName:'short'}) : '';
-  const setMeta = (selector, value) => {let node=document.querySelector(selector);if(!node){node=document.createElement('meta');const key=selector.match(/\"([^\"]+)\"/)[1];node.setAttribute(selector.startsWith('meta[property=')?'property':'name',key);document.head.appendChild(node);}node.setAttribute('content',value||'');};
+  const setMeta = (selector, value) => {
+    let node = document.querySelector(selector);
+    if (!node) {
+      node = document.createElement('meta');
+      const match = selector.match(/["']([^"']+)["']/);
+      if (!match) return;
+      node.setAttribute(selector.startsWith('meta[property=') ? 'property' : 'name', match[1]);
+      document.head.appendChild(node);
+    }
+    node.setAttribute('content', value || '');
+  };
   const fallbackImage = '<div class="card-placeholder"></div>';
 
   if (!client) {
@@ -18,11 +28,14 @@
   async function loadHome() {
     const grid = document.getElementById('storyGrid');
     if (!grid) return;
-    const { data, error } = await client.from('hello_articles').select('id,slug,title,subtitle,category,thumbnail_url,sections,author_name,published_at').eq('status','published').order('published_at',{ascending:false});
-    if (error) {
-      grid.innerHTML = '<p class="empty-state">News stories are temporarily unavailable. Please try again later.</p>';
-      return;
-    }
+    grid.innerHTML = '<p class="empty-state">Loading the latest stories…</p>';
+    try {
+      const { data, error } = await client.from('hello_articles')
+        .select('id,slug,title,subtitle,category,thumbnail_url,sections,author_name,published_at')
+        .eq('status', 'published')
+        .not('published_at', 'is', null)
+        .order('published_at', { ascending: false });
+      if (error) throw error;
     const stories = data || [];
     window.helloStories = stories;
     renderStories();
@@ -35,8 +48,14 @@
       lead.innerHTML = `${first.thumbnail_url ? '<img class="lead-image" src="'+esc(first.thumbnail_url)+'" alt="">' : '<div class="lead-placeholder"><span>HELLO?</span></div>'}<div class="lead-story-copy"><div class="story-category">${esc(categoryName(first.category))}</div><h2><a href="/?story=${encodeURIComponent(first.slug)}">${esc(first.title)}</a></h2><p>${esc(first.subtitle)}</p><div class="story-byline">${esc(first.author_name)} · ${esc(dateText(first.published_at))}</div></div>`;
       side.innerHTML = stories.slice(1,3).map(story => `<article class="side-story">${story.thumbnail_url ? '<img src="'+esc(story.thumbnail_url)+'" alt="">' : '<div class="card-placeholder"></div>'}<div><div class="story-category">${esc(categoryName(story.category))}</div><h2><a href="/?story=${encodeURIComponent(story.slug)}">${esc(story.title)}</a></h2><p>${esc(story.subtitle)}</p></div></article>`).join('') || '<article><h2>More from Hrmnx</h2><p>New stories will appear here as they are published.</p></article>';
     }
-    const params = new URLSearchParams(location.search);
-    if (params.has('story')) await showArticle(params.get('story'));
+      const params = new URLSearchParams(location.search);
+      if (params.has('story')) await showArticle(params.get('story'));
+    } catch (error) {
+      console.error('Hello? story feed failed:', error);
+      grid.innerHTML = '<p class="empty-state">The story feed could not be loaded. Please refresh the page in a moment.</p>';
+      const status = document.getElementById('feedMessage');
+      if (status) status.textContent = 'Newsroom connection error: ' + (error?.message || 'Unknown error');
+    }
   }
 
   function renderStories() {
