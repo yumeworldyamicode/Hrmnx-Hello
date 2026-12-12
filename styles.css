@@ -70,3 +70,28 @@
 
 .site-footer nav{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
 .site-footer nav a{text-decoration:underline;text-underline-offset:3px}
+
+
+/* Author directory and public profiles */
+.authors-page,.author-profile{max-width:1080px;margin:0 auto;padding:54px 26px 82px}
+.authors-kicker{font:10px var(--ui);letter-spacing:.08em;text-transform:uppercase;color:#555}
+.authors-page>h1,.author-profile h1{font:400 clamp(38px,6vw,64px)/1.05 var(--serif);letter-spacing:-1px;margin:12px 0}
+.authors-intro{font-size:15px;margin:0 0 34px;max-width:560px}
+.authors-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid #000}
+.author-card{display:flex;align-items:center;gap:17px;padding:20px 12px 20px 0;border-bottom:1px solid #ddd;min-width:0}
+.author-avatar{width:58px;height:58px;flex:none;border:1px solid #000;border-radius:50%;display:grid;place-items:center;background:#f4f4f4;font:400 18px var(--serif);letter-spacing:.03em}
+.author-card h2{font:400 22px/1.2 var(--serif);margin:0 0 4px}
+.author-card p,.author-profile-heading p{font:11px var(--ui);color:#555;margin:0}
+.author-profile{max-width:850px}
+.authors-back{display:inline-block;font:11px var(--ui);text-decoration:underline;text-underline-offset:3px;margin-bottom:32px}
+.author-profile-heading{display:flex;align-items:center;gap:22px;padding-bottom:28px;border-bottom:1px solid #000}
+.author-avatar-large{width:88px;height:88px;font-size:27px}
+.author-profile-heading h1{margin:5px 0 7px}
+.author-articles{padding-top:28px}
+.author-articles>h2{font:400 27px var(--serif);margin:0 0 16px}
+.author-story{padding:18px 0;border-top:1px solid #ddd}
+.author-story h2{font:400 24px/1.2 var(--serif);margin:5px 0 7px}
+.author-story p{font-size:13px;margin:0 0 8px}
+.author-story time{font:10px var(--ui);color:#555}
+.story-meta a,.story-byline a,.article-byline a{text-decoration:underline;text-underline-offset:3px}
+@media(max-width:620px){.authors-grid{grid-template-columns:1fr}.authors-page,.author-profile{padding:38px 20px 60px}.author-avatar-large{width:70px;height:70px}}
