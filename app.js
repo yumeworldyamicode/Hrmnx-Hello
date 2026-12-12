@@ -45,8 +45,8 @@
     const side = document.getElementById('sideStories');
     if (stories.length) {
       const first = stories[0];
-      lead.innerHTML = `${first.thumbnail_url ? '<img class="lead-image" src="'+esc(first.thumbnail_url)+'" alt="">' : '<div class="lead-placeholder"><span>HELLO?</span></div>'}<div class="lead-story-copy"><div class="story-category">${esc(categoryName(first.category))}</div><h2><a href="/?story=${encodeURIComponent(first.slug)}">${esc(first.title)}</a></h2><p>${esc(first.subtitle)}</p><div class="story-byline">${esc(first.author_name)} · ${esc(dateText(first.published_at))}</div></div>`;
-      side.innerHTML = stories.slice(1,3).map(story => `<article class="side-story">${story.thumbnail_url ? '<img src="'+esc(story.thumbnail_url)+'" alt="">' : '<div class="card-placeholder"></div>'}<div><div class="story-category">${esc(categoryName(story.category))}</div><h2><a href="/?story=${encodeURIComponent(story.slug)}">${esc(story.title)}</a></h2><p>${esc(story.subtitle)}</p></div></article>`).join('') || '<article><h2>More from Hrmnx</h2><p>New stories will appear here as they are published.</p></article>';
+      lead.innerHTML = `${first.thumbnail_url ? '<img class="lead-image" src="'+esc(first.thumbnail_url)+'" alt="">' : '<div class="lead-placeholder"><span>HELLO?</span></div>'}<div class="lead-story-copy"><div class="story-category">${esc(categoryName(first.category))}</div><h2><a href="/stories/${encodeURIComponent(first.slug)}/">${esc(first.title)}</a></h2><p>${esc(first.subtitle)}</p><div class="story-byline">${esc(first.author_name)} · ${esc(dateText(first.published_at))}</div></div>`;
+      side.innerHTML = stories.slice(1,3).map(story => `<article class="side-story">${story.thumbnail_url ? '<img src="'+esc(story.thumbnail_url)+'" alt="">' : '<div class="card-placeholder"></div>'}<div><div class="story-category">${esc(categoryName(story.category))}</div><h2><a href="/stories/${encodeURIComponent(story.slug)}/">${esc(story.title)}</a></h2><p>${esc(story.subtitle)}</p></div></article>`).join('') || '<article><h2>More from Hrmnx</h2><p>New stories will appear here as they are published.</p></article>';
     }
       const params = new URLSearchParams(location.search);
       if (params.has('story')) await showArticle(params.get('story'));
@@ -70,7 +70,7 @@
     });
     document.getElementById('sectionTitle').textContent = category === 'all' ? 'Latest stories' : categoryName(category);
     document.getElementById('storyCount').textContent = filtered.length ? filtered.length + (filtered.length === 1 ? ' story' : ' stories') : '';
-    grid.innerHTML = filtered.length ? filtered.map(story => `<article class="story-card"><a href="/?story=${encodeURIComponent(story.slug)}">${story.thumbnail_url ? '<img src="'+esc(story.thumbnail_url)+'" alt="">' : fallbackImage}</a><div class="story-category">${esc(categoryName(story.category))}</div><h3><a href="/?story=${encodeURIComponent(story.slug)}">${esc(story.title)}</a></h3><p>${esc(story.subtitle)}</p><div class="story-meta">${esc(story.author_name)} · ${esc(dateText(story.published_at))}</div></article>`).join('') : '<p class="empty-state">No stories match this search yet.</p>';
+    grid.innerHTML = filtered.length ? filtered.map(story => `<article class="story-card"><a href="/stories/${encodeURIComponent(story.slug)}/">${story.thumbnail_url ? '<img src="'+esc(story.thumbnail_url)+'" alt="">' : fallbackImage}</a><div class="story-category">${esc(categoryName(story.category))}</div><h3><a href="/stories/${encodeURIComponent(story.slug)}/">${esc(story.title)}</a></h3><p>${esc(story.subtitle)}</p><div class="story-meta">${esc(story.author_name)} · ${esc(dateText(story.published_at))}</div></article>`).join('') : '<p class="empty-state">No stories match this search yet.</p>';
   }
 
   async function showArticle(slug) {
@@ -80,7 +80,7 @@
     const page = document.getElementById('articlePage');
     page.hidden = false;
     document.title = story.title + ' | Hello?';
-    const articleUrl = new URL('/', location.origin); articleUrl.searchParams.set('story', story.slug);
+    const articleUrl = new URL('/stories/' + encodeURIComponent(story.slug) + '/', location.origin);
     let canonical = document.querySelector('link[rel="canonical"]'); if(!canonical){canonical=document.createElement('link');canonical.rel='canonical';document.head.appendChild(canonical);} canonical.href=articleUrl.href;
     setMeta('meta[name="description"]',story.subtitle||story.title);
     setMeta('meta[property="og:type"]','article');
@@ -478,9 +478,11 @@
   const notice = document.getElementById('cookieNotice');
   const settings = document.getElementById('cookieSettings');
   const stored = (()=>{try{return localStorage.getItem('hello-cookie-choice')}catch{return null}})();
-  if (stored) settings.hidden = false; else notice.hidden = false;
-  function setCookieChoice(value) { try{localStorage.setItem('hello-cookie-choice',value)}catch{} notice.hidden=true;settings.hidden=false; }
-  document.getElementById('acceptCookies')?.addEventListener('click',()=>setCookieChoice('all'));
-  document.getElementById('necessaryCookies')?.addEventListener('click',()=>setCookieChoice('necessary'));
-  settings?.addEventListener('click',()=>{notice.hidden=false;settings.hidden=true;});
+  if (notice && settings) {
+    if (stored) settings.hidden = false; else notice.hidden = false;
+    function setCookieChoice(value) { try{localStorage.setItem('hello-cookie-choice',value)}catch{} notice.hidden=true;settings.hidden=false; }
+    document.getElementById('acceptCookies')?.addEventListener('click',()=>setCookieChoice('all'));
+    document.getElementById('necessaryCookies')?.addEventListener('click',()=>setCookieChoice('necessary'));
+    settings.addEventListener('click',()=>{notice.hidden=false;settings.hidden=true;});
+  }
 })();
