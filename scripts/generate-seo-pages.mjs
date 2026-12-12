@@ -65,8 +65,8 @@ for(const stale of previous){
   if(!current.includes(stale)&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(stale)) await fs.rm(path.join(root,stale),{recursive:true,force:true});
 }
 await fs.writeFile(manifestPath,JSON.stringify(current.sort(),null,2)+'\n','utf8');
-const entries=[{url:'/',date:new Date().toISOString()},{url:'/about.html',date:new Date().toISOString()},{url:'/editorial-policy.html',date:new Date().toISOString()},...articles.map(a=>({url:'/stories/'+a.slug+'/',date:a.updated_at||a.published_at}))];
-const sitemap='<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+entries.map(e=>'  <url><loc>'+xml(SITE+e.url)+'</loc><lastmod>'+new Date(e.date).toISOString()+'</lastmod></url>').join('\n')+'\n</urlset>\n';
+const entries=[{url:'/'},{url:'/about.html'},{url:'/editorial-policy.html'},...articles.map(a=>({url:'/stories/'+a.slug+'/',date:a.updated_at||a.published_at}))];
+const sitemap='<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+entries.map(e=>'  <url><loc>'+xml(SITE+e.url)+'</loc>'+(e.date?'<lastmod>'+new Date(e.date).toISOString()+'</lastmod>':'')+'</url>').join('\n')+'\n</urlset>\n';
 await fs.writeFile('sitemap.xml',sitemap,'utf8');
 const cutoff=Date.now()-2*24*60*60*1000;
 const recent=articles.filter(a=>new Date(a.published_at).getTime()>=cutoff);
