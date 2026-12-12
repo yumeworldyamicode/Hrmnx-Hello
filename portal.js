@@ -9,7 +9,7 @@
   let user = null, authorName = '', authorBio = '', authorAvatarUrl = null, authorAvatarPreviewObjectUrl = null, currentArticleId = null, currentSlug = '';
 
   function message(id, text) { const el=$(id); if(el) el.textContent=text; }
-  function fullName(value) { return value.trim().split(/\s+/).filter(Boolean).length >= 2; }
+  function fullName(value) { return value.trim().length >= 2; }
   function setSignedIn(value) { $('loginScreen').classList.toggle('hidden',value); $('portalScreen').classList.toggle('hidden',!value); }
 
   async function checkSession() {
@@ -23,9 +23,15 @@
       message('loginMessage','This Nemawashi account has not been granted access to the Hello? newsroom.');
       return;
     }
-    const { data:profile, error:profileError } = await client.from('profiles').select('display_name,avatar_url,bio').eq('id',user.id).maybeSingle();
-    if (profileError) { message('loginMessage','Could not load your Nemawashi profile. Please try again.'); return; }
-    authorName = profile?.display_name || '';
+    let { data:profile, error:profileError } = await client.from('hello_journal_profiles').select('public_name,avatar_url,bio').eq('user_id',user.id).maybeSingle();
+    if (profileError) { message('loginMessage','Could not load your Hello? journalist profile. Please try again.'); return; }
+    if (!profile) {
+      const initialName = user.user_metadata?.display_name || user.user_metadata?.full_name || (user.email || 'Hello? Journalist').split('@')[0];
+      const created = await client.from('hello_journal_profiles').insert({user_id:user.id,public_name:initialName,bio:'',avatar_url:null}).select('public_name,avatar_url,bio').single();
+      if (created.error) { message('loginMessage','Could not create your journalist profile: '+created.error.message); return; }
+      profile = created.data;
+    }
+    authorName = profile?.public_name || '';
     authorBio = profile?.bio || '';
     authorAvatarUrl = profile?.avatar_url || null;
     $('fullName').value = authorName;
@@ -94,12 +100,12 @@
 
   async function saveAuthorName() {
     const value=$('fullName').value.trim();
-    if (!fullName(value)) { message('profileMessage','Please enter your first and last name.'); return; }
+    if (!fullName(value)) { message('profileMessage','Please enter a public journalist name (at least 2 characters).'); return; }
     authorName=value;
     authorBio=$('authorBio').value.trim();
     if(!(await uploadAuthorAvatar()))return;
     message('profileMessage','Saving author profile…');
-    const { error }=await client.from('profiles').update({display_name:authorName,bio:authorBio,avatar_url:authorAvatarUrl}).eq('id',user.id);
+    const { error }=await client.from('hello_journal_profiles').upsert({user_id:user.id,public_name:authorName,bio:authorBio,avatar_url:authorAvatarUrl},{onConflict:'user_id'});
     if(error){message('profileMessage','Could not save your profile: '+error.message);return;}
     $('authorAvatarFile').value='';
     updateAuthorAvatarPreview();
